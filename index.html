@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aigronomist - Agricultural Management Platform</title>
+    <style>
+      /* Leaflet draw styles fix */
+      .leaflet-draw-toolbar a {
+        background-image: url('https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/images/spritesheet.png');
+      }
+      .leaflet-draw-toolbar .leaflet-draw-draw-polygon {
+        background-position: -2px -2px;
+      }
+      .leaflet-draw-toolbar .leaflet-draw-edit-edit {
+        background-position: -54px -2px;
+      }
+      .leaflet-draw-toolbar .leaflet-draw-edit-remove {
+        background-position: -78px -2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

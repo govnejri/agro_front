@@ -30,7 +30,7 @@ interface LayerVisibility {
 }
 
 export function MapView() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, t } = useApp();
   const [layerMode, setLayerMode] = useState<LayerMode>("ndvi");
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>({
     ndvi: true,
@@ -56,8 +56,7 @@ export function MapView() {
       if (state.currentView === "map") {
         dispatch({
           type: "SET_ERROR",
-          payload:
-            "No field selected. Please set up a field first or skip to use map view without field boundaries.",
+          payload: t.mapView.errors.noField,
         });
       }
     }
@@ -95,7 +94,7 @@ export function MapView() {
     } catch (error: any) {
       dispatch({
         type: "SET_ERROR",
-        payload: `Failed to load NDVI data: ${error.message}`,
+        payload: `${t.mapView.errors.ndviLoadError}: ${error.message}`,
       });
       setNdviTileUrl(null);
     } finally {
@@ -109,27 +108,19 @@ export function MapView() {
     setIsLoadingWeather(true);
     try {
       const [lat, lng] = state.currentField.center;
-      const today = new Date();
-      const selectedDate = state.selectedDate;
-
       let response: WeatherResponse;
 
-      // Determine if we need forecast or historical data
-      if (selectedDate > today) {
-        // Future dates - use forecast
-        const forecastDays = Math.min(
-          16,
-          Math.ceil(
-            (selectedDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
-          )
-        );
+      // Improved weather data loading logic
+      if (apiService.shouldUseForecast(state.selectedDate)) {
+        // For today and future dates, use forecast
+        const forecastDays = apiService.getForecastDays(state.selectedDate);
         response = await apiService.getWeatherForecast({
           lat,
           lon: lng,
           forecast_days: forecastDays,
         });
       } else {
-        // Past dates - use historical data
+        // For past dates, use historical data
         response = await apiService.getWeatherData({
           lat,
           lon: lng,
@@ -143,7 +134,7 @@ export function MapView() {
     } catch (error: any) {
       dispatch({
         type: "SET_ERROR",
-        payload: `Failed to load weather data: ${error.message}`,
+        payload: `${t.mapView.errors.weatherLoadError}: ${error.message}`,
       });
       setWeatherData(null);
     } finally {
@@ -175,14 +166,16 @@ export function MapView() {
   const showRateWarning = apiService.isRateLimitWarning();
 
   return (
-    <div className="h-full flex flex-col bg-gray-50 pb-16 md:pb-0">
+    <div className="h-full flex flex-col bg-gray-50 pb-20 md:pb-0">
       {/* Mobile Controls Toggle */}
       <div className="md:hidden bg-white border-b border-gray-200">
         <button
           onClick={() => setShowMobileControls(!showMobileControls)}
           className="w-full flex items-center justify-between p-4 text-left"
         >
-          <span className="font-medium text-gray-900">Map Controls</span>
+          <span className="font-medium text-gray-900">
+            {t.navigation.mapControls}
+          </span>
           <ChevronDown
             className={`h-5 w-5 text-gray-500 transition-transform ${
               showMobileControls ? "rotate-180" : ""
@@ -212,7 +205,7 @@ export function MapView() {
                 <Calendar className="h-4 w-4 text-gray-500 flex-shrink-0" />
                 <div className="min-w-0">
                   <div className="font-medium text-gray-900 text-sm md:text-base">
-                    {getRelativeDateString(state.selectedDate)}
+                    {getRelativeDateString(state.selectedDate, t)}
                   </div>
                   <div className="text-xs text-gray-500">
                     ({selectedDateStr})
@@ -243,12 +236,14 @@ export function MapView() {
             {/* Date Range Indicator */}
             <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 rounded-lg border border-blue-200">
               <span className="text-sm text-blue-700 font-medium">
-                Data Range:
+                {t.mapView.dataRange}:
               </span>
               <span className="text-sm text-blue-600">
                 {startDateStr} → {selectedDateStr}
               </span>
-              <span className="text-xs text-blue-500">(7 days)</span>
+              <span className="text-xs text-blue-500">
+                (7 {t.mapView.days})
+              </span>
             </div>
           </div>
 
@@ -257,14 +252,26 @@ export function MapView() {
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-gray-500" />
               <span className="text-sm font-medium text-gray-700">
-                Layer Mode:
+                {t.mapView.layerMode}:
               </span>
             </div>
             <div className="flex bg-gray-100 rounded-lg p-1">
               {[
-                { mode: "ndvi" as LayerMode, label: "NDVI", icon: TrendingUp },
-                { mode: "weather" as LayerMode, label: "Weather", icon: Cloud },
-                { mode: "both" as LayerMode, label: "Both", icon: Layers },
+                {
+                  mode: "ndvi" as LayerMode,
+                  label: t.mapView.ndvi,
+                  icon: TrendingUp,
+                },
+                {
+                  mode: "weather" as LayerMode,
+                  label: t.mapView.weather,
+                  icon: Cloud,
+                },
+                {
+                  mode: "both" as LayerMode,
+                  label: t.mapView.both,
+                  icon: Layers,
+                },
               ].map(({ mode, label, icon: Icon }) => (
                 <button
                   key={mode}
@@ -283,7 +290,7 @@ export function MapView() {
 
             {/* Layer Visibility Controls for 'both' mode */}
             {layerMode === "both" && (
-              <div className="flex items-center gap-2 ml-4">
+              <div className="flex items-center gap-2 ml-0 md:ml-4">
                 <button
                   onClick={() => toggleLayerVisibility("ndvi")}
                   className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors ${
@@ -297,7 +304,7 @@ export function MapView() {
                   ) : (
                     <EyeOff className="h-3 w-3" />
                   )}
-                  NDVI
+                  {t.mapView.ndvi}
                 </button>
                 <button
                   onClick={() => toggleLayerVisibility("weather")}
@@ -312,7 +319,7 @@ export function MapView() {
                   ) : (
                     <EyeOff className="h-3 w-3" />
                   )}
-                  Weather
+                  {t.mapView.weather}
                 </button>
               </div>
             )}
@@ -325,8 +332,8 @@ export function MapView() {
         <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4">
           <div className="max-w-7xl mx-auto">
             <p className="text-yellow-700 text-sm">
-              ⚠️ Rate limit warning: {rateLimitInfo.remaining} requests
-              remaining out of {rateLimitInfo.limit}
+              ⚠️ {t.dashboard.rateLimitWarning}: {rateLimitInfo.remaining}{" "}
+              {t.dashboard.requestsRemaining} {rateLimitInfo.limit}
             </p>
           </div>
         </div>
@@ -346,13 +353,12 @@ export function MapView() {
         <div className="bg-blue-50 border-l-4 border-blue-400 p-4">
           <div className="max-w-7xl mx-auto">
             <p className="text-blue-700 text-sm">
-              Loading{" "}
               {isLoadingNDVI && isLoadingWeather
-                ? "NDVI and weather data"
+                ? t.mapView.loading.both
                 : isLoadingNDVI
-                ? "NDVI data"
-                : "weather data"}{" "}
-              for {startDateStr} to {selectedDateStr}...
+                ? t.mapView.loading.ndvi
+                : t.mapView.loading.weather}{" "}
+              {startDateStr} - {selectedDateStr}...
             </p>
           </div>
         </div>
@@ -378,7 +384,7 @@ export function MapView() {
                   <>
                     <span className="text-2xl">🌤️</span>
                     <span className="font-medium text-gray-900 text-sm md:text-base">
-                      Weather Data Available
+                      {t.mapView.legends.weatherData}
                     </span>
                   </>
                 )}
@@ -471,16 +477,24 @@ export function MapView() {
                           </strong>
                         </>
                       ) : (
-                        <strong>Weather Information</strong>
+                        <strong>
+                          {t.mapView.weatherInfo.weatherInformation}
+                        </strong>
                       )}
                     </div>
                     <div className="space-y-1 text-sm">
                       <div>
-                        Temperature: {currentWeather.tempMax}°C /{" "}
-                        {currentWeather.tempMin}°C
+                        {t.mapView.weatherInfo.temperature}:{" "}
+                        {currentWeather.tempMax}°C / {currentWeather.tempMin}°C
                       </div>
-                      <div>Precipitation: {currentWeather.precipitation}mm</div>
-                      <div>Wind Speed: {currentWeather.windSpeed} km/h</div>
+                      <div>
+                        {t.mapView.weatherInfo.precipitation}:{" "}
+                        {currentWeather.precipitation}mm
+                      </div>
+                      <div>
+                        {t.mapView.weatherInfo.windSpeed}:{" "}
+                        {currentWeather.windSpeed} km/h
+                      </div>
                     </div>
                   </div>
                 </Popup>
@@ -512,13 +526,13 @@ export function MapView() {
       </div>
 
       {/* Legends */}
-      <div className="absolute bottom-20 md:bottom-4 left-4 space-y-2 z-[1000]">
+      <div className="absolute bottom-24 md:bottom-4 left-4 space-y-2 z-[1000]">
         {/* NDVI Legend */}
         {(layerMode === "ndvi" ||
           (layerMode === "both" && layerVisibility.ndvi)) && (
           <div className="bg-white rounded-lg shadow-lg p-4 max-w-xs">
             <h4 className="font-medium text-gray-900 mb-2 text-sm">
-              NDVI Scale
+              {t.mapView.legends.ndviScale}
             </h4>
             <div className="flex items-center gap-2">
               <div className="w-16 md:w-20 h-3 md:h-4 bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 rounded"></div>
@@ -529,11 +543,12 @@ export function MapView() {
               </div>
             </div>
             <p className="text-xs text-gray-500 mt-1">
-              Red: Poor vegetation, Green: Healthy vegetation
+              {t.mapView.legends.poorVegetation},{" "}
+              {t.mapView.legends.healthyVegetation}
             </p>
             <div className="mt-2 pt-2 border-t border-gray-200">
               <p className="text-xs text-gray-600">
-                Data: {startDateStr} to {selectedDateStr}
+                {t.mapView.legends.dataFrom}: {startDateStr} - {selectedDateStr}
               </p>
             </div>
           </div>
@@ -545,13 +560,15 @@ export function MapView() {
           <div className="bg-white rounded-lg shadow-lg p-4 max-w-xs">
             <h4 className="font-medium text-gray-900 mb-2 text-sm flex items-center gap-2">
               <Cloud className="h-4 w-4" />
-              Weather Data
+              {t.mapView.legends.weatherData}
             </h4>
             <p className="text-xs text-gray-500">
-              Open-Meteo weather information
+              {t.mapView.legends.openMeteoInfo}
             </p>
             <div className="mt-2 pt-2 border-t border-gray-200">
-              <p className="text-xs text-gray-600">Date: {selectedDateStr}</p>
+              <p className="text-xs text-gray-600">
+                {t.mapView.legends.date}: {selectedDateStr}
+              </p>
             </div>
           </div>
         )}

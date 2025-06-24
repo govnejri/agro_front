@@ -97,6 +97,26 @@ class ApiService {
   isRateLimitWarning(): boolean {
     return this.rateLimitInfo ? this.rateLimitInfo.remaining < 10 : false;
   }
+
+  // Helper method to determine if we should use forecast or historical data
+  shouldUseForecast(date: Date): boolean {
+    const today = new Date();
+    const diffTime = date.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    // Use forecast for today and future dates
+    return diffDays >= 0;
+  }
+
+  // Helper method to get appropriate forecast days
+  getForecastDays(targetDate: Date): number {
+    const today = new Date();
+    const diffTime = targetDate.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    // Ensure we get at least the target date, max 16 days
+    return Math.min(Math.max(diffDays + 1, 1), 16);
+  }
 }
 
 export const apiService = new ApiService();

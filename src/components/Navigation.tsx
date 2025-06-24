@@ -1,22 +1,28 @@
 import React, { useState } from "react";
 import { Sprout, Map, BarChart3, Menu, X } from "lucide-react";
 import { useApp } from "../context/AppContext";
+import { LanguageSelector } from "./LanguageSelector";
 
 export function Navigation() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, t } = useApp();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const navItems = [
     {
       id: "setup",
-      label: "Field Setup",
+      label: t.navigation.fieldSetup,
       icon: Sprout,
       color: "text-green-600",
     },
-    { id: "map", label: "Map View", icon: Map, color: "text-blue-600" },
+    {
+      id: "map",
+      label: t.navigation.mapView,
+      icon: Map,
+      color: "text-blue-600",
+    },
     {
       id: "dashboard",
-      label: "Dashboard",
+      label: t.navigation.dashboard,
       icon: BarChart3,
       color: "text-purple-600",
     },
@@ -63,10 +69,11 @@ export function Navigation() {
             })}
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-4">
+            <LanguageSelector />
             {state.currentField && (
               <div className="text-sm text-gray-600">
-                Field:{" "}
+                {t.navigation.currentField}:{" "}
                 <span className="font-medium text-green-600">
                   {state.currentField.name}
                 </span>
@@ -85,16 +92,19 @@ export function Navigation() {
             <h1 className="text-lg font-bold text-gray-900">Aigronomist</h1>
           </div>
 
-          <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            {isMobileMenuOpen ? (
-              <X className="h-6 w-6 text-gray-600" />
-            ) : (
-              <Menu className="h-6 w-6 text-gray-600" />
-            )}
-          </button>
+          <div className="flex items-center space-x-2">
+            <LanguageSelector />
+            <button
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+            >
+              {isMobileMenuOpen ? (
+                <X className="h-6 w-6 text-gray-600" />
+              ) : (
+                <Menu className="h-6 w-6 text-gray-600" />
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Mobile Menu */}
@@ -129,7 +139,7 @@ export function Navigation() {
             {state.currentField && (
               <div className="px-4 py-3 border-t border-gray-100 bg-gray-50">
                 <div className="text-sm text-gray-600">
-                  Current Field:{" "}
+                  {t.navigation.currentField}:{" "}
                   <span className="font-medium text-green-600">
                     {state.currentField.name}
                   </span>
@@ -141,7 +151,7 @@ export function Navigation() {
       </nav>
 
       {/* Bottom Navigation for Mobile */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 safe-area-pb">
         <div className="flex">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -151,14 +161,14 @@ export function Navigation() {
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`flex-1 flex flex-col items-center justify-center py-2 px-1 transition-colors ${
+                className={`flex-1 flex flex-col items-center justify-center py-2 px-1 transition-colors min-h-[60px] ${
                   isActive
                     ? "text-green-600 bg-green-50"
                     : "text-gray-600 hover:text-gray-900"
                 }`}
               >
                 <Icon className="h-6 w-6 mb-1" />
-                <span className="text-xs font-medium">
+                <span className="text-xs font-medium leading-tight text-center">
                   {item.label.split(" ")[0]}
                 </span>
               </button>

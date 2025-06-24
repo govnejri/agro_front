@@ -33,10 +33,10 @@ interface NDVIAnalysis {
   minNDVI: number;
   maxNDVI: number;
   stdNDVI: number;
-  vegetationHealth: "Excellent" | "Good" | "Fair" | "Poor" | "Critical";
+  vegetationHealth: "excellent" | "good" | "fair" | "poor" | "critical";
   healthColor: string;
   healthIcon: string;
-  trend: "Improving" | "Stable" | "Declining";
+  trend: "improving" | "stable" | "declining";
   trendIcon: string;
   trendColor: string;
   recommendations: string[];
@@ -50,7 +50,7 @@ interface NDVIHistoryPoint {
 }
 
 export function Dashboard() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, t } = useApp();
   const [startDate, setStartDate] = useState(
     formatDate(addDays(new Date(), -30))
   );
@@ -76,8 +76,7 @@ export function Dashboard() {
     if (!state.currentField) {
       dispatch({
         type: "SET_ERROR",
-        payload:
-          "No field selected. Please set up a field first to view analytics.",
+        payload: t.dashboard.errors.noField,
       });
     } else {
       dispatch({ type: "SET_ERROR", payload: null });
@@ -99,23 +98,23 @@ export function Dashboard() {
     let healthIcon: string;
 
     if (mean >= 0.8) {
-      vegetationHealth = "Excellent";
+      vegetationHealth = "excellent";
       healthColor = "text-green-600";
       healthIcon = "🌿";
     } else if (mean >= 0.6) {
-      vegetationHealth = "Good";
+      vegetationHealth = "good";
       healthColor = "text-green-500";
       healthIcon = "🌱";
     } else if (mean >= 0.4) {
-      vegetationHealth = "Fair";
+      vegetationHealth = "fair";
       healthColor = "text-yellow-500";
       healthIcon = "🌾";
     } else if (mean >= 0.2) {
-      vegetationHealth = "Poor";
+      vegetationHealth = "poor";
       healthColor = "text-orange-500";
       healthIcon = "🍂";
     } else {
-      vegetationHealth = "Critical";
+      vegetationHealth = "critical";
       healthColor = "text-red-500";
       healthIcon = "🥀";
     }
@@ -123,19 +122,19 @@ export function Dashboard() {
     // Simple trend analysis based on standard deviation
     let trend: NDVIAnalysis["trend"];
     if (std < 0.1) {
-      trend = "Stable";
+      trend = "stable";
     } else if (mean > 0.5) {
-      trend = "Improving";
+      trend = "improving";
     } else {
-      trend = "Declining";
+      trend = "declining";
     }
 
     const trendIcon =
-      trend === "Improving" ? "📈" : trend === "Stable" ? "➡️" : "📉";
+      trend === "improving" ? "📈" : trend === "stable" ? "➡️" : "📉";
     const trendColor =
-      trend === "Improving"
+      trend === "improving"
         ? "text-green-600"
-        : trend === "Stable"
+        : trend === "stable"
         ? "text-blue-600"
         : "text-red-600";
 
@@ -167,42 +166,36 @@ export function Dashboard() {
   ): string[] => {
     const recommendations: string[] = [];
 
-    if (health === "Critical" || health === "Poor") {
-      recommendations.push(
-        "Consider soil testing to identify nutrient deficiencies"
-      );
-      recommendations.push("Evaluate irrigation system efficiency");
-      recommendations.push("Check for pest or disease issues");
+    if (health === "critical" || health === "poor") {
+      recommendations.push(t.dashboard.recommendations.soilTesting);
+      recommendations.push(t.dashboard.recommendations.irrigationCheck);
+      recommendations.push(t.dashboard.recommendations.pestCheck);
     }
 
-    if (trend === "Declining") {
-      recommendations.push("Monitor weather patterns for stress factors");
-      recommendations.push("Consider adjusting fertilization schedule");
-      recommendations.push("Increase monitoring frequency");
+    if (trend === "declining") {
+      recommendations.push(t.dashboard.recommendations.weatherMonitoring);
+      recommendations.push(t.dashboard.recommendations.fertilizationAdjust);
+      recommendations.push(t.dashboard.recommendations.increaseMonitoring);
     }
 
     if (std > 0.2) {
-      recommendations.push(
-        "High variability detected - consider zone-specific management"
-      );
-      recommendations.push("Investigate areas with low NDVI values");
+      recommendations.push(t.dashboard.recommendations.zoneManagement);
+      recommendations.push(t.dashboard.recommendations.investigateLowAreas);
     }
 
-    if (health === "Excellent" && trend === "Improving") {
-      recommendations.push("Maintain current management practices");
-      recommendations.push(
-        "Document successful strategies for future reference"
-      );
+    if (health === "excellent" && trend === "improving") {
+      recommendations.push(t.dashboard.recommendations.maintainPractices);
+      recommendations.push(t.dashboard.recommendations.documentStrategies);
     }
 
-    if (health === "Fair") {
-      recommendations.push("Consider targeted nutrient application");
-      recommendations.push("Evaluate water management practices");
+    if (health === "fair") {
+      recommendations.push(t.dashboard.recommendations.targetedNutrients);
+      recommendations.push(t.dashboard.recommendations.waterManagement);
     }
 
     return recommendations.length > 0
       ? recommendations
-      : ["Continue monitoring vegetation health regularly"];
+      : [t.dashboard.recommendations.continueMonitoring];
   };
 
   const loadNDVIAnalytics = async () => {
@@ -266,7 +259,7 @@ export function Dashboard() {
     } catch (error: any) {
       dispatch({
         type: "SET_ERROR",
-        payload: `Failed to load NDVI analytics: ${error.message}`,
+        payload: `${t.dashboard.errors.ndviError}: ${error.message}`,
       });
       setNdviHistory([]);
       setCurrentNDVIAnalysis(null);
@@ -318,7 +311,7 @@ export function Dashboard() {
     } catch (error: any) {
       dispatch({
         type: "SET_ERROR",
-        payload: `Failed to load weather data: ${error.message}`,
+        payload: `${t.dashboard.errors.weatherError}: ${error.message}`,
       });
       setWeatherData(null);
     } finally {
@@ -387,10 +380,10 @@ export function Dashboard() {
       secondHalf.reduce((sum, val) => sum + val, 0) / secondHalf.length;
     const trendDirection =
       secondAvg > firstAvg
-        ? "Improving"
+        ? "improving"
         : secondAvg < firstAvg
-        ? "Declining"
-        : "Stable";
+        ? "declining"
+        : "stable";
     const trendPercentage = Math.abs(((secondAvg - firstAvg) / firstAvg) * 100);
 
     return {
@@ -407,47 +400,78 @@ export function Dashboard() {
   const ndviTrendStats = getNDVITrendStats();
   const rateLimitInfo = apiService.getRateLimitInfo();
 
+  const getHealthText = (health: NDVIAnalysis["vegetationHealth"]) => {
+    switch (health) {
+      case "excellent":
+        return t.dashboard.health.excellent;
+      case "good":
+        return t.dashboard.health.good;
+      case "fair":
+        return t.dashboard.health.fair;
+      case "poor":
+        return t.dashboard.health.poor;
+      case "critical":
+        return t.dashboard.health.critical;
+      default:
+        return health;
+    }
+  };
+
+  const getTrendText = (trend: NDVIAnalysis["trend"]) => {
+    switch (trend) {
+      case "improving":
+        return t.dashboard.trend.improving;
+      case "stable":
+        return t.dashboard.trend.stable;
+      case "declining":
+        return t.dashboard.trend.declining;
+      default:
+        return trend;
+    }
+  };
+
+  const getVariabilityText = (std: number) => {
+    if (std > 0.2) return t.dashboard.variability.high;
+    if (std > 0.1) return t.dashboard.variability.medium;
+    return t.dashboard.variability.low;
+  };
+
   return (
-    <div className="h-full bg-gray-50 overflow-y-auto pb-16 md:pb-0">
+    <div className="h-full bg-gray-50 overflow-y-auto pb-20 md:pb-0">
       <div className="max-w-7xl mx-auto p-4 md:p-6 space-y-4 md:space-y-6">
         {/* Header */}
         <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
           <h2 className="text-xl md:text-2xl font-bold text-gray-900 mb-2">
-            Advanced Agricultural Analytics Dashboard
+            {t.dashboard.title}
           </h2>
           <p className="text-sm md:text-base text-gray-600">
-            Comprehensive vegetation health analysis with real-time statistics,
-            weather monitoring, and trend analysis powered by Open-Meteo and
-            Google Earth Engine.
+            {t.dashboard.subtitle}
           </p>
         </div>
 
         {/* Analysis Mode Selector */}
         <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
           <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-4">
-            Analysis Mode
+            {t.dashboard.analysisMode}
           </h3>
           <div className="flex bg-gray-100 rounded-lg p-1">
             {[
               {
                 mode: "current" as const,
-                label: "Current",
-                fullLabel: "Current Analysis",
+                label: t.dashboard.current,
                 icon: Target,
               },
               {
                 mode: "trend" as const,
-                label: "Trend",
-                fullLabel: "Trend Analysis",
+                label: t.dashboard.trend.improving, // Using one of the trend translations as fallback
                 icon: TrendingUp,
               },
               {
                 mode: "comparison" as const,
-                label: "History",
-                fullLabel: "Historical Comparison",
+                label: t.dashboard.history,
                 icon: BarChart3,
               },
-            ].map(({ mode, label, fullLabel, icon: Icon }) => (
+            ].map(({ mode, label, icon: Icon }) => (
               <button
                 key={mode}
                 onClick={() => setSelectedAnalysisMode(mode)}
@@ -458,8 +482,20 @@ export function Dashboard() {
                 }`}
               >
                 <Icon className="h-4 w-4" />
-                <span className="md:hidden">{label}</span>
-                <span className="hidden md:inline">{fullLabel}</span>
+                <span className="md:hidden">
+                  {mode === "current"
+                    ? t.dashboard.current
+                    : mode === "trend"
+                    ? "Тренд"
+                    : t.dashboard.history}
+                </span>
+                <span className="hidden md:inline">
+                  {mode === "current"
+                    ? t.dashboard.current
+                    : mode === "trend"
+                    ? "Анализ тренда"
+                    : "Историческое сравнение"}
+                </span>
               </button>
             ))}
           </div>
@@ -471,7 +507,9 @@ export function Dashboard() {
             onClick={() => setShowMobileControls(!showMobileControls)}
             className="w-full flex items-center justify-between p-4 text-left"
           >
-            <span className="font-medium text-gray-900">Analysis Controls</span>
+            <span className="font-medium text-gray-900">
+              {t.navigation.analysisControls}
+            </span>
             <ChevronDown
               className={`h-5 w-5 text-gray-500 transition-transform ${
                 showMobileControls ? "rotate-180" : ""
@@ -487,7 +525,7 @@ export function Dashboard() {
           }`}
         >
           <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-4">
-            Analysis Period
+            {t.dashboard.analysisPeriod}
           </h3>
 
           <div className="space-y-4">
@@ -495,7 +533,7 @@ export function Dashboard() {
               <div className="flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-gray-500" />
                 <label className="text-sm font-medium text-gray-700">
-                  Start Date:
+                  {t.dashboard.startDate}:
                 </label>
                 <input
                   type="date"
@@ -507,7 +545,7 @@ export function Dashboard() {
 
               <div className="flex items-center gap-2">
                 <label className="text-sm font-medium text-gray-700">
-                  End Date:
+                  {t.dashboard.endDate}:
                 </label>
                 <input
                   type="date"
@@ -518,17 +556,17 @@ export function Dashboard() {
               </div>
 
               <div className="text-sm text-gray-600">
-                ({dateRangeDays} days selected)
+                ({dateRangeDays} {t.dashboard.daysSelected})
               </div>
             </div>
 
             {/* Quick Date Presets */}
             <div className="flex flex-wrap gap-2">
               {[
-                { label: "7 Days", days: 7 },
-                { label: "30 Days", days: 30 },
-                { label: "90 Days", days: 90 },
-                { label: "1 Year", days: 365 },
+                { label: t.dashboard.quickPresets.sevenDays, days: 7 },
+                { label: t.dashboard.quickPresets.thirtyDays, days: 30 },
+                { label: t.dashboard.quickPresets.ninetyDays, days: 90 },
+                { label: t.dashboard.quickPresets.oneYear, days: 365 },
               ].map(({ label, days }) => (
                 <button
                   key={days}
@@ -550,7 +588,7 @@ export function Dashboard() {
             <div className="mt-2 flex items-center gap-2 text-amber-600">
               <AlertTriangle className="h-4 w-4" />
               <span className="text-sm">
-                Date range must be between 1 and 365 days.
+                {t.dashboard.errors.invalidDateRange}
               </span>
             </div>
           )}
@@ -572,7 +610,7 @@ export function Dashboard() {
             ) : (
               <Leaf className="h-4 w-4" />
             )}
-            Analyze NDVI Data
+            {t.dashboard.buttons.analyzeNDVI}
           </button>
 
           <button
@@ -585,7 +623,7 @@ export function Dashboard() {
             ) : (
               <Cloud className="h-4 w-4" />
             )}
-            Get Weather Data
+            {t.dashboard.buttons.getWeatherData}
           </button>
         </div>
 
@@ -601,11 +639,11 @@ export function Dashboard() {
           <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
             <div className="flex items-center justify-between">
               <span className="text-sm text-gray-600">
-                API Rate Limit Status
+                {t.dashboard.rateLimitStatus}
               </span>
               <span className="text-sm font-medium text-gray-900">
-                {rateLimitInfo.remaining} / {rateLimitInfo.limit} requests
-                remaining
+                {rateLimitInfo.remaining} / {rateLimitInfo.limit}{" "}
+                {t.dashboard.requestsRemaining}
               </span>
             </div>
             <div className="mt-2 w-full bg-gray-200 rounded-full h-2">
@@ -631,7 +669,7 @@ export function Dashboard() {
         {currentNDVIAnalysis && selectedAnalysisMode === "current" && (
           <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
             <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-6">
-              Current Vegetation Health Analysis
+              {t.dashboard.currentAnalysis.title}
             </h3>
 
             {/* Key Metrics */}
@@ -643,12 +681,12 @@ export function Dashboard() {
                   </span>
                   <div>
                     <div className="text-sm font-medium text-gray-700">
-                      Vegetation Health
+                      {t.dashboard.currentAnalysis.vegetationHealth}
                     </div>
                     <div
                       className={`text-lg md:text-xl font-bold ${currentNDVIAnalysis.healthColor}`}
                     >
-                      {currentNDVIAnalysis.vegetationHealth}
+                      {getHealthText(currentNDVIAnalysis.vegetationHealth)}
                     </div>
                   </div>
                 </div>
@@ -664,12 +702,12 @@ export function Dashboard() {
                   </span>
                   <div>
                     <div className="text-sm font-medium text-gray-700">
-                      Trend Direction
+                      {t.dashboard.currentAnalysis.trendDirection}
                     </div>
                     <div
                       className={`text-lg md:text-xl font-bold ${currentNDVIAnalysis.trendColor}`}
                     >
-                      {currentNDVIAnalysis.trend}
+                      {getTrendText(currentNDVIAnalysis.trend)}
                     </div>
                   </div>
                 </div>
@@ -683,7 +721,7 @@ export function Dashboard() {
                   <Activity className="h-6 md:h-8 w-6 md:w-8 text-purple-600" />
                   <div>
                     <div className="text-sm font-medium text-gray-700">
-                      NDVI Range
+                      {t.dashboard.currentAnalysis.ndviRange}
                     </div>
                     <div className="text-lg md:text-xl font-bold text-purple-600">
                       {currentNDVIAnalysis.minNDVI} -{" "}
@@ -691,26 +729,26 @@ export function Dashboard() {
                     </div>
                   </div>
                 </div>
-                <div className="text-sm text-gray-600">Min to Max values</div>
+                <div className="text-sm text-gray-600">
+                  {t.dashboard.currentAnalysis.minToMax}
+                </div>
               </div>
 
-              <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 md:p-6">
+              <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4  md:p-6">
                 <div className="flex items-center gap-3 mb-2">
                   <BarChart3 className="h-6 md:h-8 w-6 md:w-8 text-orange-600" />
                   <div>
                     <div className="text-sm font-medium text-gray-700">
-                      Variability
+                      {t.dashboard.currentAnalysis.variability}
                     </div>
                     <div className="text-lg md:text-xl font-bold text-orange-600">
-                      {currentNDVIAnalysis.stdNDVI > 0.2
-                        ? "High"
-                        : currentNDVIAnalysis.stdNDVI > 0.1
-                        ? "Medium"
-                        : "Low"}
+                      {getVariabilityText(currentNDVIAnalysis.stdNDVI)}
                     </div>
                   </div>
                 </div>
-                <div className="text-sm text-gray-600">Field uniformity</div>
+                <div className="text-sm text-gray-600">
+                  {t.dashboard.currentAnalysis.fieldUniformity}
+                </div>
               </div>
             </div>
 
@@ -718,7 +756,7 @@ export function Dashboard() {
             <div className="bg-blue-50 rounded-lg p-4 md:p-6">
               <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                 <Target className="h-5 w-5 text-blue-600" />
-                Management Recommendations
+                {t.dashboard.currentAnalysis.managementRecommendations}
               </h4>
               <ul className="space-y-2">
                 {currentNDVIAnalysis.recommendations.map((rec, index) => (
@@ -739,14 +777,14 @@ export function Dashboard() {
         {ndviTrendStats && selectedAnalysisMode === "trend" && (
           <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
             <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-6">
-              NDVI Trend Analysis
+              {t.dashboard.trendAnalysis.title}
             </h3>
 
             {/* Trend Statistics */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               <div className="bg-gray-50 rounded-lg p-4">
                 <div className="text-sm font-medium text-gray-700 mb-1">
-                  Average NDVI
+                  {t.dashboard.trendAnalysis.averageNDVI}
                 </div>
                 <div className="text-xl md:text-2xl font-bold text-gray-900">
                   {ndviTrendStats.average}
@@ -755,7 +793,7 @@ export function Dashboard() {
 
               <div className="bg-green-50 rounded-lg p-4">
                 <div className="text-sm font-medium text-gray-700 mb-1">
-                  Maximum NDVI
+                  {t.dashboard.trendAnalysis.maximumNDVI}
                 </div>
                 <div className="text-xl md:text-2xl font-bold text-green-600">
                   {ndviTrendStats.max}
@@ -764,7 +802,7 @@ export function Dashboard() {
 
               <div className="bg-red-50 rounded-lg p-4">
                 <div className="text-sm font-medium text-gray-700 mb-1">
-                  Minimum NDVI
+                  {t.dashboard.trendAnalysis.minimumNDVI}
                 </div>
                 <div className="text-xl md:text-2xl font-bold text-red-600">
                   {ndviTrendStats.min}
@@ -773,7 +811,7 @@ export function Dashboard() {
 
               <div className="bg-blue-50 rounded-lg p-4">
                 <div className="text-sm font-medium text-gray-700 mb-1">
-                  Data Points
+                  {t.dashboard.trendAnalysis.dataPoints}
                 </div>
                 <div className="text-xl md:text-2xl font-bold text-blue-600">
                   {ndviTrendStats.dataPoints}
@@ -786,36 +824,38 @@ export function Dashboard() {
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
                   <h4 className="font-semibold text-gray-900 mb-2">
-                    Overall Trend
+                    {t.dashboard.trendAnalysis.overallTrend}
                   </h4>
                   <div className="flex items-center gap-2">
                     <span className="text-2xl">
-                      {ndviTrendStats.trendDirection === "Improving"
+                      {ndviTrendStats.trendDirection === "improving"
                         ? "📈"
-                        : ndviTrendStats.trendDirection === "Declining"
+                        : ndviTrendStats.trendDirection === "declining"
                         ? "📉"
                         : "➡️"}
                     </span>
                     <span
                       className={`text-lg md:text-xl font-bold ${
-                        ndviTrendStats.trendDirection === "Improving"
+                        ndviTrendStats.trendDirection === "improving"
                           ? "text-green-600"
-                          : ndviTrendStats.trendDirection === "Declining"
+                          : ndviTrendStats.trendDirection === "declining"
                           ? "text-red-600"
                           : "text-blue-600"
                       }`}
                     >
-                      {ndviTrendStats.trendDirection}
+                      {getTrendText(ndviTrendStats.trendDirection as any)}
                     </span>
                   </div>
                 </div>
                 <div className="text-left md:text-right">
-                  <div className="text-sm text-gray-600">Change Rate</div>
+                  <div className="text-sm text-gray-600">
+                    {t.dashboard.trendAnalysis.changeRate}
+                  </div>
                   <div
                     className={`text-lg font-bold ${
-                      ndviTrendStats.trendDirection === "Improving"
+                      ndviTrendStats.trendDirection === "improving"
                         ? "text-green-600"
-                        : ndviTrendStats.trendDirection === "Declining"
+                        : ndviTrendStats.trendDirection === "declining"
                         ? "text-red-600"
                         : "text-blue-600"
                     }`}
@@ -829,7 +869,7 @@ export function Dashboard() {
             {/* Simple Trend Visualization */}
             <div className="bg-gray-50 rounded-lg p-4 md:p-6">
               <h4 className="font-semibold text-gray-900 mb-4">
-                NDVI Timeline
+                {t.dashboard.trendAnalysis.ndviTimeline}
               </h4>
               <div className="space-y-3">
                 {ndviHistory.map((point, index) => (
@@ -857,7 +897,9 @@ export function Dashboard() {
                       </div>
                     </div>
                     <div className="text-xs md:text-sm text-gray-500 w-12 md:w-16 flex-shrink-0">
-                      {point.analysis?.vegetationHealth || "N/A"}
+                      {point.analysis?.vegetationHealth
+                        ? getHealthText(point.analysis.vegetationHealth)
+                        : "N/A"}
                     </div>
                   </div>
                 ))}
@@ -870,30 +912,30 @@ export function Dashboard() {
         {ndviHistory.length > 0 && selectedAnalysisMode === "comparison" && (
           <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
             <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-6">
-              Historical NDVI Comparison
+              {t.dashboard.historicalComparison.title}
             </h3>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto table-responsive">
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date
+                      {t.dashboard.historicalComparison.date}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Mean NDVI
+                      {t.dashboard.historicalComparison.meanNDVI}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Min/Max
+                      {t.dashboard.historicalComparison.minMax}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Health Status
+                      {t.dashboard.historicalComparison.healthStatus}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Std Dev
+                      {t.dashboard.historicalComparison.stdDev}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Actions
+                      {t.dashboard.historicalComparison.actions}
                     </th>
                   </tr>
                 </thead>
@@ -935,7 +977,9 @@ export function Dashboard() {
                         <div className="flex items-center gap-2">
                           <span>{point.analysis?.healthIcon}</span>
                           <span className={point.analysis?.healthColor}>
-                            {point.analysis?.vegetationHealth}
+                            {point.analysis?.vegetationHealth
+                              ? getHealthText(point.analysis.vegetationHealth)
+                              : "N/A"}
                           </span>
                         </div>
                       </td>
@@ -949,7 +993,7 @@ export function Dashboard() {
                           }
                           className="text-blue-600 hover:text-blue-800 transition-colors touch-manipulation"
                         >
-                          Copy URL
+                          {t.dashboard.historicalComparison.copyURL}
                         </button>
                       </td>
                     </tr>
@@ -965,7 +1009,7 @@ export function Dashboard() {
           <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
             <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
               <Cloud className="h-5 w-5" />
-              Weather Impact Analysis
+              {t.dashboard.weatherAnalysis.title}
             </h3>
 
             {/* Enhanced Weather Summary Stats */}
@@ -977,7 +1021,7 @@ export function Dashboard() {
                       {weatherStats.dominantWeather.icon}
                     </span>
                     <span className="text-sm font-medium text-gray-700">
-                      Dominant Weather
+                      {t.dashboard.weatherAnalysis.dominantWeather}
                     </span>
                   </div>
                   <p className="text-sm text-gray-600">
@@ -988,58 +1032,60 @@ export function Dashboard() {
 
               <div className="bg-red-50 rounded-lg p-4">
                 <div className="text-sm font-medium text-gray-700 mb-1">
-                  Temperature Range
+                  {t.dashboard.weatherAnalysis.temperatureRange}
                 </div>
                 <div className="text-lg md:text-xl font-bold text-gray-900">
                   {weatherStats.avgTempMax}° / {weatherStats.avgTempMin}°C
                 </div>
-                <div className="text-xs text-gray-500">Average daily range</div>
+                <div className="text-xs text-gray-500">
+                  {t.dashboard.weatherAnalysis.averageDailyRange}
+                </div>
               </div>
 
               <div className="bg-green-50 rounded-lg p-4">
                 <div className="text-sm font-medium text-gray-700 mb-1">
-                  Total Precipitation
+                  {t.dashboard.weatherAnalysis.totalPrecipitation}
                 </div>
                 <div className="text-lg md:text-xl font-bold text-gray-900">
                   {weatherStats.totalPrecipitation} mm
                 </div>
                 <div className="text-xs text-gray-500">
-                  Over selected period
+                  {t.dashboard.weatherAnalysis.overSelectedPeriod}
                 </div>
               </div>
 
               <div className="bg-gray-50 rounded-lg p-4">
                 <div className="text-sm font-medium text-gray-700 mb-1">
-                  Avg Wind Speed
+                  {t.dashboard.weatherAnalysis.avgWindSpeed}
                 </div>
                 <div className="text-lg md:text-xl font-bold text-gray-900">
                   {weatherStats.avgWindSpeed} km/h
                 </div>
                 <div className="text-xs text-gray-500">
-                  Maximum daily average
+                  {t.dashboard.weatherAnalysis.maximumDailyAverage}
                 </div>
               </div>
             </div>
 
             {/* Enhanced Daily Weather Table */}
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto table-responsive">
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date
+                      {t.dashboard.weatherAnalysis.date}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Weather
+                      {t.dashboard.weatherAnalysis.weather}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Temperature
+                      {t.dashboard.weatherAnalysis.temperature}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Precipitation
+                      {t.dashboard.weatherAnalysis.precipitation}
                     </th>
                     <th className="px-3 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Wind Speed
+                      {t.dashboard.weatherAnalysis.windSpeed}
                     </th>
                   </tr>
                 </thead>
@@ -1092,18 +1138,18 @@ export function Dashboard() {
         {state.currentField && (
           <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
             <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-4">
-              Field Information
+              {t.dashboard.fieldInfo.title}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <span className="text-sm font-medium text-gray-700">
-                  Field Name:
+                  {t.dashboard.fieldInfo.fieldName}:
                 </span>
                 <p className="text-gray-900">{state.currentField.name}</p>
               </div>
               <div>
                 <span className="text-sm font-medium text-gray-700">
-                  Center Coordinates:
+                  {t.dashboard.fieldInfo.centerCoordinates}:
                 </span>
                 <p className="text-gray-900">
                   {state.currentField.center[0].toFixed(4)}°,{" "}
@@ -1112,7 +1158,7 @@ export function Dashboard() {
               </div>
               <div>
                 <span className="text-sm font-medium text-gray-700">
-                  Created:
+                  {t.dashboard.fieldInfo.created}:
                 </span>
                 <p className="text-gray-900">
                   {new Date(state.currentField.createdAt).toLocaleDateString()}
@@ -1120,10 +1166,11 @@ export function Dashboard() {
               </div>
               <div>
                 <span className="text-sm font-medium text-gray-700">
-                  Polygon Points:
+                  {t.dashboard.fieldInfo.polygonPoints}:
                 </span>
                 <p className="text-gray-900">
-                  {state.currentField.geometry[0].length - 1} vertices
+                  {state.currentField.geometry[0].length - 1}{" "}
+                  {t.dashboard.fieldInfo.vertices}
                 </p>
               </div>
             </div>

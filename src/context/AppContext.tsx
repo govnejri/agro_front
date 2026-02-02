@@ -71,7 +71,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Load saved data from localStorage on mount
   useEffect(() => {
     // Load language preference
-    const savedLanguage = localStorage.getItem("aigronomist-language") as
+    const savedLanguage = localStorage.getItem("deepdala-language") as
       | "ru"
       | "kk"
       | "en";
@@ -80,7 +80,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Load saved fields
-    const savedFieldsData = localStorage.getItem("aigronomist-fields");
+    const savedFieldsData = localStorage.getItem("deepdala-fields");
     if (savedFieldsData) {
       try {
         const fields = JSON.parse(savedFieldsData);
@@ -104,7 +104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (state.savedFields.length > 0) {
       localStorage.setItem(
-        "aigronomist-fields",
+        "deepdala-fields",
         JSON.stringify(state.savedFields)
       );
     }
@@ -112,7 +112,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Save language preference
   useEffect(() => {
-    localStorage.setItem("aigronomist-language", state.language);
+    localStorage.setItem("deepdala-language", state.language);
   }, [state.language]);
 
   const t = translations[state.language];

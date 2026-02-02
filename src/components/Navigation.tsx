@@ -40,7 +40,7 @@ export function Navigation() {
         <div className="flex items-center justify-between max-w-7xl mx-auto">
           <div className="flex items-center space-x-2">
             <Sprout className="h-8 w-8 text-green-600" />
-            <h1 className="text-xl font-bold text-gray-900">Aigronomist</h1>
+            <h1 className="text-xl font-bold text-gray-900">DeepDala</h1>
           </div>
 
           <div className="flex items-center space-x-1">
@@ -89,7 +89,7 @@ export function Navigation() {
         <div className="flex items-center justify-between px-4 py-3">
           <div className="flex items-center space-x-2">
             <Sprout className="h-7 w-7 text-green-600" />
-            <h1 className="text-lg font-bold text-gray-900">Aigronomist</h1>
+            <h1 className="text-lg font-bold text-gray-900">DeepDala</h1>
           </div>
 
           <div className="flex items-center space-x-2">

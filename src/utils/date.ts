@@ -1,29 +1,55 @@
 import { Translation } from '../i18n/translations';
 
+function padDatePart(value: number): string {
+  return value.toString().padStart(2, '0');
+}
+
+function getLocalDateParts(date: Date) {
+  return {
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+  };
+}
+
+function normalizeToLocalMidday(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+}
+
 export function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0];
+  const { year, month, day } = getLocalDateParts(date);
+  return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
 }
 
 export function parseDate(dateString: string): Date {
-  return new Date(dateString + 'T00:00:00.000Z');
+  const [year, month, day] = dateString.split('-').map(Number);
+
+  if (!year || !month || !day) {
+    return new Date(dateString);
+  }
+
+  return new Date(year, month - 1, day, 12);
 }
 
 export function addDays(date: Date, days: number): Date {
-  const result = new Date(date);
+  const result = normalizeToLocalMidday(date);
   result.setDate(result.getDate() + days);
   return result;
 }
 
 export function getDaysDifference(start: Date, end: Date): number {
-  const diffTime = Math.abs(end.getTime() - start.getTime());
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const normalizedStart = normalizeToLocalMidday(start);
+  const normalizedEnd = normalizeToLocalMidday(end);
+  const diffTime = Math.abs(normalizedEnd.getTime() - normalizedStart.getTime());
+  return Math.round(diffTime / (1000 * 60 * 60 * 24));
 }
 
 export function generateDateRange(start: Date, end: Date): Date[] {
   const dates: Date[] = [];
-  const current = new Date(start);
+  const current = normalizeToLocalMidday(start);
+  const normalizedEnd = normalizeToLocalMidday(end);
   
-  while (current <= end) {
+  while (current <= normalizedEnd) {
     dates.push(new Date(current));
     current.setDate(current.getDate() + 1);
   }

@@ -1,47 +1,82 @@
-import React, { createContext, useContext, useReducer, useEffect } from "react";
+import React, { useEffect, useReducer } from "react";
+import { translations } from "../i18n/translations";
+import { apiService } from "../services/api";
 import { FieldPolygon } from "../types/api";
-import { translations, Translation } from "../i18n/translations";
+import { AppAction, AppContext, AppState, initialState } from "./app-context";
 
-interface AppState {
-  currentField: FieldPolygon | null;
-  savedFields: FieldPolygon[];
-  currentView: "setup" | "map" | "dashboard";
-  selectedDate: Date;
-  isLoading: boolean;
-  error: string | null;
-  language: "ru" | "kk" | "en";
+const FIELD_STORAGE_KEY = "deepdala-fields";
+const THEME_STORAGE_KEY = "deepdala-theme";
+const LANGUAGE_STORAGE_KEY = "deepdala-language";
+const AUTH_STORAGE_KEY = "deepdala-auth-token";
+
+function getLocalDraftFields(fields: FieldPolygon[]): FieldPolygon[] {
+  return fields.filter((field) => !field.user_id);
 }
 
-type AppAction =
-  | { type: "SET_CURRENT_FIELD"; payload: FieldPolygon | null }
-  | { type: "ADD_FIELD"; payload: FieldPolygon }
-  | { type: "SET_VIEW"; payload: "setup" | "map" | "dashboard" }
-  | { type: "SET_SELECTED_DATE"; payload: Date }
-  | { type: "SET_LOADING"; payload: boolean }
-  | { type: "SET_ERROR"; payload: string | null }
-  | { type: "LOAD_SAVED_FIELDS"; payload: FieldPolygon[] }
-  | { type: "SET_LANGUAGE"; payload: "ru" | "kk" | "en" };
+function readStoredFields(): FieldPolygon[] {
+  const savedFieldsData = localStorage.getItem(FIELD_STORAGE_KEY);
+  if (!savedFieldsData) {
+    return [];
+  }
 
-const initialState: AppState = {
-  currentField: null,
-  savedFields: [],
-  currentView: "setup",
-  selectedDate: new Date(),
-  isLoading: false,
-  error: null,
-  language: "ru", // Default to Russian
-};
+  try {
+    return getLocalDraftFields(JSON.parse(savedFieldsData) as FieldPolygon[]);
+  } catch (error) {
+    console.error("Failed to load saved fields:", error);
+    return [];
+  }
+}
+
+function fieldSignature(field: FieldPolygon) {
+  return JSON.stringify({
+    name: field.name.trim().toLowerCase(),
+    geometry: field.geometry,
+  });
+}
 
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case "SET_CURRENT_FIELD":
       return { ...state, currentField: action.payload };
-    case "ADD_FIELD":
+    case "SET_FIELDS":
+    case "LOAD_SAVED_FIELDS": {
+      const nextFields = action.payload;
+      const currentField =
+        nextFields.find((field) => field.id === state.currentField?.id) ||
+        nextFields[0] ||
+        null;
+      return { ...state, savedFields: nextFields, currentField };
+    }
+    case "ADD_FIELD": {
+      const nextFields = [action.payload, ...state.savedFields];
       return {
         ...state,
-        savedFields: [...state.savedFields, action.payload],
+        savedFields: nextFields,
         currentField: action.payload,
       };
+    }
+    case "UPDATE_FIELD": {
+      const nextFields = state.savedFields.map((field) =>
+        field.id === action.payload.id ? action.payload : field
+      );
+      return {
+        ...state,
+        savedFields: nextFields,
+        currentField:
+          state.currentField?.id === action.payload.id
+            ? action.payload
+            : state.currentField,
+      };
+    }
+    case "REMOVE_FIELD": {
+      const nextFields = state.savedFields.filter((field) => field.id !== action.payload);
+      return {
+        ...state,
+        savedFields: nextFields,
+        currentField:
+          state.currentField?.id === action.payload ? nextFields[0] || null : state.currentField,
+      };
+    }
     case "SET_VIEW":
       return { ...state, currentView: action.payload };
     case "SET_SELECTED_DATE":
@@ -50,28 +85,42 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, isLoading: action.payload };
     case "SET_ERROR":
       return { ...state, error: action.payload };
-    case "LOAD_SAVED_FIELDS":
-      return { ...state, savedFields: action.payload };
     case "SET_LANGUAGE":
       return { ...state, language: action.payload };
+    case "SET_THEME":
+      return { ...state, theme: action.payload };
+    case "SET_AUTH":
+      return {
+        ...state,
+        currentUser: action.payload.user,
+        authToken: action.payload.token,
+      };
+    case "CLEAR_AUTH_WORKSPACE": {
+      const localDrafts = getLocalDraftFields(state.savedFields);
+      const nextCurrentField =
+        state.currentField && !state.currentField.user_id
+          ? state.currentField
+          : localDrafts[0] || null;
+      return {
+        ...state,
+        currentUser: null,
+        authToken: null,
+        savedFields: localDrafts,
+        currentField: nextCurrentField,
+        currentView: "library",
+        error: null,
+      };
+    }
     default:
       return state;
   }
 }
 
-const AppContext = createContext<{
-  state: AppState;
-  dispatch: React.Dispatch<AppAction>;
-  t: Translation;
-} | null>(null);
-
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
 
-  // Load saved data from localStorage on mount
   useEffect(() => {
-    // Load language preference
-    const savedLanguage = localStorage.getItem("deepdala-language") as
+    const savedLanguage = localStorage.getItem(LANGUAGE_STORAGE_KEY) as
       | "ru"
       | "kk"
       | "en";
@@ -79,41 +128,96 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: "SET_LANGUAGE", payload: savedLanguage });
     }
 
-    // Load saved fields
-    const savedFieldsData = localStorage.getItem("deepdala-fields");
-    if (savedFieldsData) {
-      try {
-        const fields = JSON.parse(savedFieldsData);
-        dispatch({ type: "LOAD_SAVED_FIELDS", payload: fields });
-
-        // Set the most recent field as current
-        if (fields.length > 0) {
-          const mostRecent = fields.sort(
-            (a: FieldPolygon, b: FieldPolygon) =>
-              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          )[0];
-          dispatch({ type: "SET_CURRENT_FIELD", payload: mostRecent });
-        }
-      } catch (error) {
-        console.error("Failed to load saved fields:", error);
-      }
+    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) as "light" | "dark";
+    if (savedTheme && ["light", "dark"].includes(savedTheme)) {
+      dispatch({ type: "SET_THEME", payload: savedTheme });
     }
+
+    const savedToken = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (savedToken) {
+      apiService.setAuthToken(savedToken);
+      dispatch({
+        type: "SET_AUTH",
+        payload: { user: null, token: savedToken },
+      });
+    }
+
+    dispatch({ type: "LOAD_SAVED_FIELDS", payload: readStoredFields() });
   }, []);
 
-  // Save fields to localStorage whenever they change
   useEffect(() => {
-    if (state.savedFields.length > 0) {
-      localStorage.setItem(
-        "deepdala-fields",
-        JSON.stringify(state.savedFields)
-      );
+    const loadAccount = async () => {
+      if (!state.authToken) {
+        return;
+      }
+
+      apiService.setAuthToken(state.authToken);
+      try {
+        const [user, fields] = await Promise.all([apiService.me(), apiService.getFields()]);
+        const localFields = readStoredFields();
+        const remoteItems = fields.items;
+        const remoteSignatures = new Set(remoteItems.map(fieldSignature));
+        const localDrafts = localFields.filter(
+          (field) => !field.user_id && !remoteSignatures.has(fieldSignature(field))
+        );
+
+        if (localDrafts.length > 0) {
+          await Promise.allSettled(
+            localDrafts.map((field) =>
+              apiService.createField({
+                name: field.name,
+                geometry: field.geometry,
+                center: field.center,
+              })
+            )
+          );
+        }
+
+        const finalFields =
+          localDrafts.length > 0 ? (await apiService.getFields()).items : remoteItems;
+
+        dispatch({
+          type: "SET_AUTH",
+          payload: { user, token: state.authToken },
+        });
+        dispatch({ type: "SET_FIELDS", payload: finalFields });
+      } catch (error) {
+        console.warn("Failed to restore auth session", error);
+        apiService.setAuthToken(null);
+        dispatch({ type: "CLEAR_AUTH_WORKSPACE" });
+      }
+    };
+
+    void loadAccount();
+  }, [state.authToken]);
+
+  useEffect(() => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, state.language);
+  }, [state.language]);
+
+  useEffect(() => {
+    localStorage.setItem(THEME_STORAGE_KEY, state.theme);
+    document.documentElement.dataset.theme = state.theme;
+  }, [state.theme]);
+
+  useEffect(() => {
+    const localDrafts = getLocalDraftFields(state.savedFields);
+    if (localDrafts.length > 0) {
+      localStorage.setItem(FIELD_STORAGE_KEY, JSON.stringify(localDrafts));
+    } else {
+      localStorage.removeItem(FIELD_STORAGE_KEY);
     }
   }, [state.savedFields]);
 
-  // Save language preference
   useEffect(() => {
-    localStorage.setItem("deepdala-language", state.language);
-  }, [state.language]);
+    if (state.authToken) {
+      localStorage.setItem(AUTH_STORAGE_KEY, state.authToken);
+      apiService.setAuthToken(state.authToken);
+    } else {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      apiService.setAuthToken(null);
+    }
+  }, [state.authToken]);
 
   const t = translations[state.language];
 
@@ -122,12 +226,4 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AppContext.Provider>
   );
-}
-
-export function useApp() {
-  const context = useContext(AppContext);
-  if (!context) {
-    throw new Error("useApp must be used within an AppProvider");
-  }
-  return context;
 }

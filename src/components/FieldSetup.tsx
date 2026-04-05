@@ -1,18 +1,51 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, FeatureGroup } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
-import { Save, SkipForward, Upload, Trash2 } from "lucide-react";
-import { useApp } from "../context/AppContext";
+import {
+  ArrowLeft,
+  Save,
+  SkipForward,
+  Upload,
+  FolderKanban,
+  Trash2,
+} from "lucide-react";
+import { useApp } from "../context/useApp";
+import { apiService } from "../services/api";
 import { FieldPolygon } from "../types/api";
 import { calculatePolygonCenter, isValidPolygon } from "../utils/geo";
 import "leaflet/dist/leaflet.css";
 import "leaflet-draw/dist/leaflet.draw.css";
-
-// Fix for Leaflet icons in Vite
 import L from "leaflet";
 
-let DefaultIcon = L.divIcon({
-  html: `<div class="w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow-lg"></div>`,
+const localCopy = {
+  ru: {
+    title: "Создание и редактирование поля",
+    summary:
+      "Нарисуйте контур на спутниковой карте или загрузите GeoJSON. После сохранения поле появится в библиотеке и станет доступно на карте, в аналитике и в кабинете.",
+    recentFields: "Последние поля",
+    library: "Вернуться в библиотеку",
+    saving: "Сохраняем поле...",
+  },
+  kk: {
+    title: "Алқап құру және өңдеу",
+    summary:
+      "Контурды спутниктік картада сызыңыз немесе GeoJSON жүктеңіз. Сақталған соң алқап кітапханаға, картаға, аналитикаға және кабинетке түседі.",
+    recentFields: "Соңғы алқаптар",
+    library: "Кітапханаға оралу",
+    saving: "Алқап сақталуда...",
+  },
+  en: {
+    title: "Create and edit field",
+    summary:
+      "Draw the boundary on satellite imagery or upload GeoJSON. Once saved, the field appears in your library and becomes available across map, analytics, and account flows.",
+    recentFields: "Recent fields",
+    library: "Back to field library",
+    saving: "Saving field...",
+  },
+} as const;
+
+const DefaultIcon = L.divIcon({
+  html: `<div class="h-3 w-3 rounded-full border-2 border-white bg-green-500 shadow-lg"></div>`,
   className: "custom-div-icon",
   iconSize: [12, 12],
   iconAnchor: [6, 6],
@@ -22,29 +55,33 @@ L.Marker.prototype.options.icon = DefaultIcon;
 
 export function FieldSetup() {
   const { state, dispatch, t } = useApp();
-  const [drawnPolygon, setDrawnPolygon] = useState<any>(null);
-  const [fieldName, setFieldName] = useState("");
-  const featureGroupRef = useRef<any>(null);
+  const text = localCopy[state.language];
+  const [drawnPolygon, setDrawnPolygon] = useState<L.Polygon | null>(null);
+  const [fieldName, setFieldName] = useState(state.currentField?.name ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+  const featureGroupRef = useRef<L.FeatureGroup | null>(null);
 
-  const handlePolygonCreated = (e: any) => {
+  const recentFields = useMemo(() => state.savedFields.slice(0, 4), [state.savedFields]);
+
+  const handlePolygonCreated = (e: { layer: L.Polygon }) => {
     const { layer } = e;
     setDrawnPolygon(layer);
 
-    // Clear previous polygons
     if (featureGroupRef.current) {
       featureGroupRef.current.clearLayers();
       featureGroupRef.current.addLayer(layer);
     }
   };
 
-  const handleSaveField = () => {
-    if (!drawnPolygon || !fieldName.trim()) return;
+  const buildFieldPayload = (): FieldPolygon | null => {
+    if (!drawnPolygon || !fieldName.trim()) {
+      return null;
+    }
 
-    const coordinates = drawnPolygon
-      .getLatLngs()[0]
-      .map((latlng: any) => [latlng.lng, latlng.lat]);
-
-    // Close the polygon
+    const coordinates = (drawnPolygon.getLatLngs()[0] as L.LatLng[]).map((latlng) => [
+      latlng.lng,
+      latlng.lat,
+    ]);
     coordinates.push(coordinates[0]);
 
     const geometry = [coordinates];
@@ -54,67 +91,91 @@ export function FieldSetup() {
         type: "SET_ERROR",
         payload: t.fieldSetup.errors.invalidPolygon,
       });
-      return;
+      return null;
     }
 
-    const newField: FieldPolygon = {
+    return {
       id: Date.now().toString(),
       name: fieldName.trim(),
       geometry,
       center: calculatePolygonCenter(geometry),
       createdAt: new Date().toISOString(),
     };
-
-    dispatch({ type: "ADD_FIELD", payload: newField });
-    dispatch({ type: "SET_VIEW", payload: "map" });
-    dispatch({ type: "SET_ERROR", payload: null });
   };
 
-  const handleSkip = () => {
-    dispatch({ type: "SET_VIEW", payload: "map" });
+  const handleSaveField = async () => {
+    const nextField = buildFieldPayload();
+    if (!nextField) {
+      return;
+    }
+
+    setIsSaving(true);
+    dispatch({ type: "SET_ERROR", payload: null });
+
+    try {
+      const savedField =
+        state.authToken && state.currentUser
+          ? await apiService.createField({
+              name: nextField.name,
+              geometry: nextField.geometry,
+              center: nextField.center,
+            })
+          : nextField;
+
+      dispatch({ type: "ADD_FIELD", payload: savedField });
+      dispatch({ type: "SET_VIEW", payload: "library" });
+    } catch (unknownError) {
+      const message =
+        unknownError instanceof Error ? unknownError.message : t.fieldSetup.errors.uploadError;
+      dispatch({ type: "SET_ERROR", payload: message });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleUploadGeoJSON = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      return;
+    }
+
+    if (!fieldName.trim()) {
+      setFieldName(file.name.replace(/\.(geojson|json)$/i, ""));
+    }
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = (loadEvent) => {
       try {
-        const geojson = JSON.parse(e.target?.result as string);
+        const geojson = JSON.parse(loadEvent.target?.result as string);
 
         if (geojson.type === "Feature" && geojson.geometry.type === "Polygon") {
           const coordinates = geojson.geometry.coordinates;
-
-          if (isValidPolygon(coordinates)) {
-            // Create Leaflet layer from coordinates
-            const latLngs = coordinates[0].map((coord: number[]) => [
-              coord[1],
-              coord[0],
-            ]);
-            const polygon = L.polygon(latLngs);
-
-            setDrawnPolygon(polygon);
-
-            if (featureGroupRef.current) {
-              featureGroupRef.current.clearLayers();
-              featureGroupRef.current.addLayer(polygon);
-            }
-
-            dispatch({ type: "SET_ERROR", payload: null });
-          } else {
+          if (!isValidPolygon(coordinates)) {
             dispatch({
               type: "SET_ERROR",
               payload: t.fieldSetup.errors.invalidGeoJSON,
             });
+            return;
           }
-        } else {
-          dispatch({
-            type: "SET_ERROR",
-            payload: t.fieldSetup.errors.uploadError,
-          });
+
+          const latLngs = coordinates[0].map((coord: number[]) => [coord[1], coord[0]]);
+          const polygon = L.polygon(latLngs);
+          setDrawnPolygon(polygon);
+
+          if (featureGroupRef.current) {
+            featureGroupRef.current.clearLayers();
+            featureGroupRef.current.addLayer(polygon);
+          }
+
+          dispatch({ type: "SET_ERROR", payload: null });
+          return;
         }
-      } catch (error) {
+
+        dispatch({
+          type: "SET_ERROR",
+          payload: t.fieldSetup.errors.uploadError,
+        });
+      } catch {
         dispatch({
           type: "SET_ERROR",
           payload: t.fieldSetup.errors.parseError,
@@ -126,164 +187,198 @@ export function FieldSetup() {
   };
 
   const clearPolygon = () => {
-    if (featureGroupRef.current) {
-      featureGroupRef.current.clearLayers();
-    }
+    featureGroupRef.current?.clearLayers();
     setDrawnPolygon(null);
   };
 
   return (
-    <div className="h-full flex flex-col bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 p-4 md:p-6">
-        <div className="max-w-7xl mx-auto">
-          <h2 className="text-xl md:text-2xl font-bold text-gray-900 mb-2">
-            {t.fieldSetup.title}
-          </h2>
-          <p className="text-sm md:text-base text-gray-600">
-            {t.fieldSetup.subtitle}
-          </p>
-        </div>
-      </div>
+    <div className="h-full overflow-y-auto pb-24 md:pb-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-4 md:px-6 md:py-6">
+        <section className="dd-hero rounded-[32px] p-6 md:p-8">
+          <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
+            <div>
+              <div className="dd-pill bg-white/5 text-xs uppercase tracking-[0.24em]">
+                Field Composer
+              </div>
+              <h2 className="mt-5 text-3xl font-semibold tracking-tight md:text-5xl">
+                {text.title}
+              </h2>
+              <p className="mt-4 max-w-2xl text-sm leading-6 text-[var(--text-secondary)] md:text-base">
+                {text.summary}
+              </p>
+            </div>
 
-      {/* Controls */}
-      <div className="bg-white border-b border-gray-200 p-4">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <input
-              type="text"
-              placeholder={t.fieldSetup.fieldNamePlaceholder}
-              value={fieldName}
-              onChange={(e) => setFieldName(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 text-base"
-            />
+            <div className="dd-card rounded-[28px] p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                    {text.recentFields}
+                  </div>
+                  <div className="mt-3 text-3xl font-semibold">{state.savedFields.length}</div>
+                </div>
+                <button
+                  onClick={() => dispatch({ type: "SET_VIEW", payload: "library" })}
+                  className="dd-button-ghost text-sm font-semibold"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  {text.library}
+                </button>
+              </div>
+            </div>
           </div>
+        </section>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 px-3 md:px-4 py-2 bg-blue-50 text-blue-700 rounded-lg cursor-pointer hover:bg-blue-100 transition-colors text-sm md:text-base">
-              <Upload className="h-4 w-4" />
-              <span className="whitespace-nowrap">
-                {t.fieldSetup.uploadGeoJSON}
-              </span>
-              <input
-                type="file"
-                accept=".geojson,.json"
-                onChange={handleUploadGeoJSON}
-                className="hidden"
-              />
-            </label>
+        <section className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
+          <div className="space-y-5">
+            <div className="dd-card rounded-[28px] p-5">
+              <label className="grid gap-2 text-sm">
+                <span className="text-[var(--text-secondary)]">
+                  {t.fieldSetup.fieldNamePlaceholder}
+                </span>
+                <input
+                  type="text"
+                  placeholder={t.fieldSetup.fieldNamePlaceholder}
+                  value={fieldName}
+                  onChange={(event) => setFieldName(event.target.value)}
+                  className="dd-input"
+                />
+              </label>
 
-            {drawnPolygon && (
-              <button
-                onClick={clearPolygon}
-                className="flex items-center gap-2 px-3 md:px-4 py-2 bg-red-50 text-red-700 rounded-lg hover:bg-red-100 transition-colors text-sm md:text-base"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span className="whitespace-nowrap">{t.fieldSetup.clear}</span>
-              </button>
+              <div className="mt-4 grid gap-3">
+                <label className="dd-button-secondary cursor-pointer text-sm font-semibold">
+                  <Upload className="h-4 w-4" />
+                  {t.fieldSetup.uploadGeoJSON}
+                  <input
+                    type="file"
+                    accept=".geojson,.json"
+                    onChange={handleUploadGeoJSON}
+                    className="hidden"
+                  />
+                </label>
+
+                {drawnPolygon && (
+                  <button
+                    onClick={clearPolygon}
+                    className="dd-button-danger text-sm font-semibold"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {t.fieldSetup.clear}
+                  </button>
+                )}
+
+                <button
+                  onClick={() => void handleSaveField()}
+                  disabled={!drawnPolygon || !fieldName.trim() || isSaving}
+                  className="dd-button-primary text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Save className="h-4 w-4" />
+                  {isSaving ? text.saving : t.fieldSetup.saveField}
+                </button>
+
+                <button
+                  onClick={() => dispatch({ type: "SET_VIEW", payload: "map" })}
+                  className="dd-button-ghost text-sm font-semibold"
+                >
+                  <SkipForward className="h-4 w-4" />
+                  {t.fieldSetup.skipForNow}
+                </button>
+              </div>
+            </div>
+
+            <div className="dd-card rounded-[28px] p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <FolderKanban className="h-5 w-5 text-[var(--accent-strong)]" />
+                <h3 className="text-lg font-semibold">{text.recentFields}</h3>
+              </div>
+              <div className="space-y-3">
+                {recentFields.length > 0 ? (
+                  recentFields.map((field) => (
+                    <button
+                      key={field.id}
+                      onClick={() => {
+                        dispatch({ type: "SET_CURRENT_FIELD", payload: field });
+                        dispatch({ type: "SET_VIEW", payload: "library" });
+                      }}
+                      className="dd-card w-full rounded-[22px] px-4 py-4 text-left transition hover:-translate-y-0.5"
+                    >
+                      <div className="font-medium">{field.name}</div>
+                      <div className="mt-1 text-sm text-[var(--text-muted)]">
+                        {field.geometry[0]?.length ?? 0} {t.dashboard.fieldInfo.vertices}
+                      </div>
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-sm leading-6 text-[var(--text-secondary)]">
+                    {t.mapView.emptyState.secondaryHint}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {state.error && (
+              <div className="rounded-[24px] border border-red-300/20 bg-red-500/10 px-5 py-4 text-sm">
+                {state.error}
+              </div>
             )}
-
-            <button
-              onClick={handleSaveField}
-              disabled={!drawnPolygon || !fieldName.trim()}
-              className="flex items-center gap-2 px-4 md:px-6 py-2 bg-green-600 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-green-700 transition-colors text-sm md:text-base"
-            >
-              <Save className="h-4 w-4" />
-              <span className="whitespace-nowrap">
-                {t.fieldSetup.saveField}
-              </span>
-            </button>
-
-            <button
-              onClick={handleSkip}
-              className="flex items-center gap-2 px-3 md:px-4 py-2 text-gray-600 hover:text-gray-900 transition-colors text-sm md:text-base"
-            >
-              <SkipForward className="h-4 w-4" />
-              <span className="whitespace-nowrap">
-                {t.fieldSetup.skipForNow}
-              </span>
-            </button>
           </div>
-        </div>
-      </div>
 
-      {/* Error Display */}
-      {state.error && (
-        <div className="bg-red-50 border-l-4 border-red-400 p-4 max-w-7xl mx-auto w-full">
-          <p className="text-red-700 text-sm md:text-base">{state.error}</p>
-        </div>
-      )}
+          <div className="dd-card-strong overflow-hidden rounded-[32px] p-3 md:p-4">
+            <div className="h-[65vh] min-h-[420px] overflow-hidden rounded-[26px]">
+              <MapContainer center={[53.21, 63.62]} zoom={10} className="h-full w-full">
+                <TileLayer
+                  url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                  attribution="Esri, DigitalGlobe, GeoEye, Earthstar Geographics, CNES/Airbus DS, USDA, USGS, AeroGRID, IGN, and the GIS User Community"
+                  zIndex={1}
+                />
+                <TileLayer
+                  url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                  attribution="Esri"
+                  zIndex={2}
+                  opacity={0.8}
+                />
 
-      {/* Map */}
-      <div className="flex-1 relative">
-        <MapContainer
-          center={[53.21, 63.62]}
-          zoom={10}
-          className="h-full w-full"
-        >
-          {/* Satellite imagery base layer */}
-          <TileLayer
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-            attribution="Esri, DigitalGlobe, GeoEye, Earthstar Geographics, CNES/Airbus DS, USDA, USGS, AeroGRID, IGN, and the GIS User Community"
-            zIndex={1}
-          />
-
-          {/* Labels overlay for hybrid effect */}
-          <TileLayer
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
-            attribution="Esri"
-            zIndex={2}
-            opacity={0.8}
-          />
-
-          <FeatureGroup ref={featureGroupRef}>
-            <EditControl
-              position="topright"
-              onCreated={handlePolygonCreated}
-              draw={{
-                rectangle: false,
-                circle: false,
-                circlemarker: false,
-                marker: false,
-                polyline: false,
-                polygon: {
-                  allowIntersection: false,
-                  drawError: {
-                    color: "#e1e100",
-                    message:
-                      "<strong>Error:</strong> Polygon edges cannot cross!",
-                  },
-                  shapeOptions: {
-                    color: "#22c55e",
-                    weight: 3,
-                    fillOpacity: 0.2,
-                  },
-                },
-              }}
-              edit={{
-                edit: {},
-                remove: true,
-              }}
-            />
-          </FeatureGroup>
-        </MapContainer>
-      </div>
-
-      {/* Instructions */}
-      <div className="bg-white border-t border-gray-200 p-4 pb-20 md:pb-4">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row items-center justify-center text-sm text-gray-600 space-y-2 md:space-y-0 md:space-x-6">
-            <span className="flex items-center gap-1">
-              🖱️ {t.fieldSetup.instructions.draw}
-            </span>
-            <span className="flex items-center gap-1">
-              📁 {t.fieldSetup.instructions.upload}
-            </span>
-            <span className="flex items-center gap-1">
-              ✏️ {t.fieldSetup.instructions.edit}
-            </span>
+                <FeatureGroup ref={featureGroupRef}>
+                  <EditControl
+                    position="topright"
+                    onCreated={handlePolygonCreated}
+                    draw={{
+                      rectangle: false,
+                      circle: false,
+                      circlemarker: false,
+                      marker: false,
+                      polyline: false,
+                      polygon: {
+                        allowIntersection: false,
+                        drawError: {
+                          color: "#e1e100",
+                          message:
+                            "<strong>Error:</strong> Polygon edges cannot cross!",
+                        },
+                        shapeOptions: {
+                          color: "#22c55e",
+                          weight: 3,
+                          fillOpacity: 0.2,
+                        },
+                      },
+                    }}
+                    edit={{
+                      edit: {},
+                      remove: true,
+                    }}
+                  />
+                </FeatureGroup>
+              </MapContainer>
+            </div>
           </div>
-        </div>
+        </section>
+
+        <section className="dd-card rounded-[28px] p-5">
+          <div className="flex flex-col gap-2 text-sm text-[var(--text-secondary)] md:flex-row md:items-center md:justify-center md:gap-6">
+            <span>{t.fieldSetup.instructions.draw}</span>
+            <span>{t.fieldSetup.instructions.upload}</span>
+            <span>{t.fieldSetup.instructions.edit}</span>
+          </div>
+        </section>
       </div>
     </div>
   );

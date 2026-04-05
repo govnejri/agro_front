@@ -1,6 +1,6 @@
 import React from "react";
 import { Globe } from "lucide-react";
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 export function LanguageSelector() {
   const { state, dispatch } = useApp();
@@ -12,8 +12,8 @@ export function LanguageSelector() {
   ];
 
   return (
-    <div className="relative group">
-      <button className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-50 rounded-lg transition-colors">
+    <div className="group relative">
+      <button className="dd-button-ghost px-3 py-2 text-sm">
         <Globe className="h-4 w-4" />
         <span className="hidden md:inline">
           {languages.find((lang) => lang.code === state.language)?.name}
@@ -23,17 +23,17 @@ export function LanguageSelector() {
         </span>
       </button>
 
-      <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[140px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+      <div className="dd-card-strong invisible absolute right-0 top-full z-50 mt-2 min-w-[160px] rounded-2xl py-2 opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100">
         {languages.map((language) => (
           <button
             key={language.code}
             onClick={() =>
               dispatch({ type: "SET_LANGUAGE", payload: language.code })
             }
-            className={`w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50 transition-colors ${
+            className={`flex w-full items-center gap-2 px-4 py-2 text-sm transition ${
               state.language === language.code
-                ? "bg-green-50 text-green-700"
-                : "text-gray-700"
+                ? "bg-[var(--surface-brand)] text-[var(--text-primary)]"
+                : "text-[var(--text-primary)] hover:bg-[var(--surface-soft)]"
             }`}
           >
             <span>{language.flag}</span>

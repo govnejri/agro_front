@@ -59,6 +59,12 @@ export interface Translation {
       windSpeed: string;
       weatherInformation: string;
     };
+    emptyState: {
+      title: string;
+      description: string;
+      primaryAction: string;
+      secondaryHint: string;
+    };
     errors: {
       noField: string;
       ndviLoadError: string;
@@ -72,7 +78,7 @@ export interface Translation {
     subtitle: string;
     analysisMode: string;
     current: string;
-    trend: string;
+    trendTab: string;
     history: string;
     analysisPeriod: string;
     startDate: string;
@@ -270,6 +276,12 @@ export const translations: Record<string, Translation> = {
         windSpeed: "Скорость ветра",
         weatherInformation: "Информация о погоде",
       },
+      emptyState: {
+        title: "Сначала выберите или создайте поле",
+        description: "Карта уже доступна, но для NDVI и погодных данных нужен контур поля. Создайте его на следующем шаге, чтобы сразу видеть полезную аналитику.",
+        primaryAction: "Перейти к настройке поля",
+        secondaryHint: "После сохранения поля карта автоматически сфокусируется на его границах.",
+      },
       errors: {
         noField: "Поле не выбрано. Пожалуйста, сначала настройте поле или пропустите для использования карты без границ поля.",
         ndviLoadError: "Не удалось загрузить данные NDVI",
@@ -281,7 +293,7 @@ export const translations: Record<string, Translation> = {
       subtitle: "Комплексный анализ здоровья растительности с статистикой в реальном времени, мониторингом погоды и анализом трендов на основе Open-Meteo и Google Earth Engine.",
       analysisMode: "Режим анализа",
       current: "Текущий",
-      trend: "Тренд",
+      trendTab: "Тренд",
       history: "История",
       analysisPeriod: "Период анализа",
       startDate: "Начальная дата",
@@ -475,6 +487,12 @@ export const translations: Record<string, Translation> = {
         windSpeed: "Жел жылдамдығы",
         weatherInformation: "Ауа-райы туралы ақпарат",
       },
+      emptyState: {
+        title: "Алдымен даланы таңдаңыз немесе жасаңыз",
+        description: "Карта ашылады, бірақ NDVI мен ауа-райы деректерін алу үшін дала шекарасы қажет. Келесі қадамда контурды сақтасаңыз, аналитика бірден пайдалы болады.",
+        primaryAction: "Даланы баптауға өту",
+        secondaryHint: "Даланы сақтағаннан кейін карта оның шекарасына автоматты түрде жақындайды.",
+      },
       errors: {
         noField: "Дала таңдалмаған. Алдымен даланы баптаңыз немесе дала шекарасыз картаны пайдалану үшін өткізіп жіберіңіз.",
         ndviLoadError: "NDVI деректерін жүктеу мүмкін болмады",
@@ -486,7 +504,7 @@ export const translations: Record<string, Translation> = {
       subtitle: "Open-Meteo және Google Earth Engine негізінде нақты уақыттағы статистикамен, ауа-райын бақылаумен және тренд талдауымен өсімдік денсаулығының кешенді талдауы.",
       analysisMode: "Талдау режимі",
       current: "Ағымдағы",
-      trend: "Тренд",
+      trendTab: "Тренд",
       history: "Тарих",
       analysisPeriod: "Талдау кезеңі",
       startDate: "Басталу күні",
@@ -680,6 +698,12 @@ export const translations: Record<string, Translation> = {
         windSpeed: "Wind Speed",
         weatherInformation: "Weather Information",
       },
+      emptyState: {
+        title: "Choose or create a field first",
+        description: "The map is ready, but NDVI and weather overlays need a field boundary. Save one in the setup step and the map will become much more useful immediately.",
+        primaryAction: "Go to field setup",
+        secondaryHint: "Once a field is saved, the map will automatically frame its boundary.",
+      },
       errors: {
         noField: "No field selected. Please set up a field first or skip to use map view without field boundaries.",
         ndviLoadError: "Failed to load NDVI data",
@@ -691,7 +715,7 @@ export const translations: Record<string, Translation> = {
       subtitle: "Comprehensive vegetation health analysis with real-time statistics, weather monitoring, and trend analysis powered by Open-Meteo and Google Earth Engine.",
       analysisMode: "Analysis Mode",
       current: "Current",
-      trend: "Trend",
+      trendTab: "Trend",
       history: "History",
       analysisPeriod: "Analysis Period",
       startDate: "Start Date",

@@ -21,6 +21,20 @@ export function formatDate(date: Date): string {
   return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
 }
 
+export function getTodayDate(): Date {
+  return normalizeToLocalMidday(new Date());
+}
+
+export function getTodayDateString(): string {
+  return formatDate(getTodayDate());
+}
+
+export function clampDateToToday(date: Date): Date {
+  const normalized = normalizeToLocalMidday(date);
+  const today = getTodayDate();
+  return normalized.getTime() > today.getTime() ? today : normalized;
+}
+
 export function parseDate(dateString: string): Date {
   const [year, month, day] = dateString.split('-').map(Number);
 

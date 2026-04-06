@@ -3,15 +3,18 @@ import {
   ArrowRight,
   BarChart3,
   Cloud,
+  PencilLine,
   Map,
   Plus,
   Search,
+  Save,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { apiService } from "../services/api";
-import { FieldPolygon } from "../types/api";
+import { CropType, FieldPolygon } from "../types/api";
 import { getErrorMessage } from "../utils/api-error";
 
 type LibraryFilter = "all" | "account" | "local";
@@ -42,6 +45,21 @@ const copy = {
     filterAll: "Все",
     filterAccount: "Аккаунт",
     filterLocal: "Локальные",
+    edit: "Редактировать",
+    save: "Сохранить изменения",
+    cancel: "Отмена",
+    crop: "Культура",
+    seasonYear: "Сезонный год",
+    plantingDate: "Дата посева",
+    harvestDate: "Плановая уборка",
+    area: "Площадь",
+    metadata: "Контекст сезона",
+    updated: "Обновлено",
+    deleteConfirmTitle: "Удалить поле?",
+    deleteConfirmBody:
+      "Поле исчезнет из библиотеки и аналитики. Это действие нельзя отменить.",
+    deleteConfirmName: "Поле",
+    deleteConfirmAction: "Да, удалить",
   },
   kk: {
     title: "Менің алқаптарым",
@@ -68,6 +86,21 @@ const copy = {
     filterAll: "Барлығы",
     filterAccount: "Аккаунт",
     filterLocal: "Локал",
+    edit: "Өңдеу",
+    save: "Өзгерістерді сақтау",
+    cancel: "Бас тарту",
+    crop: "Дақыл",
+    seasonYear: "Маусым жылы",
+    plantingDate: "Егу күні",
+    harvestDate: "Жоспарлы жинау",
+    area: "Аумағы",
+    metadata: "Маусым контексті",
+    updated: "Жаңартылды",
+    deleteConfirmTitle: "Алқапты жою керек пе?",
+    deleteConfirmBody:
+      "Алқап кітапханадан және аналитикадан өшеді. Бұл әрекетті қайтару мүмкін емес.",
+    deleteConfirmName: "Алқап",
+    deleteConfirmAction: "Иә, жою",
   },
   en: {
     title: "My fields",
@@ -94,8 +127,31 @@ const copy = {
     filterAll: "All",
     filterAccount: "Account",
     filterLocal: "Local",
+    edit: "Edit",
+    save: "Save changes",
+    cancel: "Cancel",
+    crop: "Crop",
+    seasonYear: "Season year",
+    plantingDate: "Planting date",
+    harvestDate: "Planned harvest",
+    area: "Area",
+    metadata: "Season context",
+    updated: "Updated",
+    deleteConfirmTitle: "Delete this field?",
+    deleteConfirmBody:
+      "The field will disappear from the library and analytics. This action cannot be undone.",
+    deleteConfirmName: "Field",
+    deleteConfirmAction: "Yes, delete",
   },
 } as const;
+
+type FieldEditDraft = {
+  name: string;
+  crop_type: CropType | "";
+  season_year: string;
+  planting_date: string;
+  expected_harvest_date: string;
+};
 
 function formatDate(value: string | undefined, language: "ru" | "kk" | "en") {
   if (!value) {
@@ -111,13 +167,78 @@ function formatDate(value: string | undefined, language: "ru" | "kk" | "en") {
   });
 }
 
+function buildCropMetadataFromField(field: FieldPolygon) {
+  const cropType =
+    field.crop_type &&
+    [
+      "wheat",
+      "barley",
+      "corn",
+      "sunflower",
+      "canola",
+      "cotton",
+      "rice",
+      "soybean",
+      "other",
+    ].includes(field.crop_type)
+      ? (field.crop_type as CropType)
+      : "";
+
+  return {
+    cropType,
+    customCropName: cropType === "other" ? field.crop_type ?? undefined : undefined,
+    seasonYear: field.season_year ?? null,
+    seasonLabel:
+      field.planting_date && field.expected_harvest_date
+        ? `${field.planting_date} -> ${field.expected_harvest_date}`
+        : undefined,
+  };
+}
+
+function getCropLabel(
+  field: FieldPolygon,
+  cropLabels: Record<CropType, string>,
+  notSpecified: string
+) {
+  if (!field.crop_type) {
+    return notSpecified;
+  }
+
+  if (field.crop_type in cropLabels) {
+    return cropLabels[field.crop_type as CropType];
+  }
+
+  return field.crop_type;
+}
+
 export function FieldLibrary() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, t } = useApp();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<FieldEditDraft | null>(null);
+  const [savingEditId, setSavingEditId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingDeleteField, setPendingDeleteField] = useState<FieldPolygon | null>(null);
   const text = copy[state.language];
+  const cropOptions = [
+    { value: "", label: t.dashboard.fieldInfo.notSpecified },
+    { value: "wheat", label: t.fieldSetup.metadata.cropOptions.wheat },
+    { value: "barley", label: t.fieldSetup.metadata.cropOptions.barley },
+    { value: "corn", label: t.fieldSetup.metadata.cropOptions.corn },
+    { value: "sunflower", label: t.fieldSetup.metadata.cropOptions.sunflower },
+    { value: "canola", label: t.fieldSetup.metadata.cropOptions.canola },
+    { value: "cotton", label: t.fieldSetup.metadata.cropOptions.cotton },
+    { value: "rice", label: t.fieldSetup.metadata.cropOptions.rice },
+    { value: "soybean", label: t.fieldSetup.metadata.cropOptions.soybean },
+    { value: "other", label: t.fieldSetup.metadata.cropOptions.other },
+  ] as const;
+  const cropLabelMap = Object.fromEntries(
+    cropOptions
+      .filter((option) => option.value)
+      .map((option) => [option.value, option.label])
+  ) as Record<CropType, string>;
 
   const filteredFields = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -141,6 +262,71 @@ export function FieldLibrary() {
     dispatch({ type: "SET_VIEW", payload: view });
   };
 
+  const startEditing = (field: FieldPolygon) => {
+    setError(null);
+    setEditingId(field.id);
+    setEditDraft({
+      name: field.name,
+      crop_type:
+        field.crop_type &&
+        cropOptions.some((option) => option.value === field.crop_type)
+          ? (field.crop_type as CropType)
+          : "",
+      season_year: field.season_year?.toString() ?? "",
+      planting_date: field.planting_date ?? "",
+      expected_harvest_date: field.expected_harvest_date ?? "",
+    });
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditDraft(null);
+  };
+
+  const saveField = async (field: FieldPolygon) => {
+    if (!editDraft) {
+      return;
+    }
+
+    setSavingEditId(field.id);
+    setError(null);
+
+    try {
+      const seasonYear = editDraft.season_year.trim()
+        ? Number.parseInt(editDraft.season_year.trim(), 10)
+        : null;
+      const payload = {
+        name: editDraft.name.trim(),
+        crop_type: editDraft.crop_type || null,
+        season_year: Number.isNaN(seasonYear) ? null : seasonYear,
+        planting_date: editDraft.planting_date || null,
+        expected_harvest_date: editDraft.expected_harvest_date || null,
+      };
+
+      const updatedField =
+        state.authToken && field.user_id
+          ? await apiService.updateField(field.id, payload)
+          : {
+              ...field,
+              ...payload,
+              updatedAt: new Date().toISOString(),
+            };
+
+      dispatch({
+        type: "UPDATE_FIELD",
+        payload: {
+          ...updatedField,
+          cropMetadata: buildCropMetadataFromField(updatedField),
+        },
+      });
+      cancelEditing();
+    } catch (unknownError) {
+      setError(getErrorMessage(unknownError, "Failed to update field"));
+    } finally {
+      setSavingEditId(null);
+    }
+  };
+
   const deleteField = async (field: FieldPolygon) => {
     setDeletingId(field.id);
     setError(null);
@@ -149,6 +335,7 @@ export function FieldLibrary() {
       if (state.authToken && field.user_id) {
         await apiService.deleteField(field.id);
       }
+      setPendingDeleteField(null);
       dispatch({ type: "REMOVE_FIELD", payload: field.id });
     } catch (unknownError) {
       setError(getErrorMessage(unknownError, "Failed to delete field"));
@@ -163,7 +350,7 @@ export function FieldLibrary() {
         <section className="dd-hero overflow-hidden rounded-[32px] p-6 md:p-8">
           <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
             <div>
-              <div className="dd-pill bg-white/5 text-xs uppercase tracking-[0.24em]">
+              <div className="dd-pill text-xs uppercase tracking-[0.24em]">
                 DeepDala Workspace
               </div>
               <h2 className="mt-5 max-w-3xl text-3xl font-semibold tracking-tight md:text-5xl">
@@ -309,20 +496,176 @@ export function FieldLibrary() {
                         {field.geometry[0]?.length ?? 0} {text.vertices}
                       </p>
                       <p className="mt-1 text-sm text-[var(--text-muted)]">
-                        {text.created}: {formatDate(field.updatedAt || field.createdAt, state.language)}
+                        {text.updated}: {formatDate(field.updatedAt || field.createdAt, state.language)}
                       </p>
+                      <div className="mt-4 grid gap-2 text-sm text-[var(--text-secondary)] sm:grid-cols-2">
+                        <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+                          <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                            {text.crop}
+                          </div>
+                          <div className="mt-1 font-medium text-[var(--text-primary)]">
+                            {getCropLabel(field, cropLabelMap, t.dashboard.fieldInfo.notSpecified)}
+                          </div>
+                        </div>
+                        <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+                          <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                            {text.area}
+                          </div>
+                          <div className="mt-1 font-medium text-[var(--text-primary)]">
+                            {field.area_ha ? `${field.area_ha.toFixed(1)} ha` : "—"}
+                          </div>
+                        </div>
+                        <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+                          <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                            {text.seasonYear}
+                          </div>
+                          <div className="mt-1 font-medium text-[var(--text-primary)]">
+                            {field.season_year ?? "—"}
+                          </div>
+                        </div>
+                        <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+                          <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                            {text.metadata}
+                          </div>
+                          <div className="mt-1 font-medium text-[var(--text-primary)]">
+                            {field.planting_date && field.expected_harvest_date
+                              ? `${field.planting_date} -> ${field.expected_harvest_date}`
+                              : t.dashboard.fieldInfo.notSpecified}
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
-                    <button
-                      onClick={() => void deleteField(field)}
-                      disabled={deletingId === field.id}
-                      className="dd-button-danger h-11 w-11 shrink-0 p-0"
-                      title={text.delete}
-                      aria-label={text.delete}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        onClick={() => startEditing(field)}
+                        className="dd-button-ghost h-11 w-11 p-0"
+                        title={text.edit}
+                        aria-label={text.edit}
+                      >
+                        <PencilLine className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          setError(null);
+                          setPendingDeleteField(field);
+                        }}
+                        disabled={deletingId === field.id}
+                        className="dd-button-danger h-11 w-11 p-0"
+                        title={text.delete}
+                        aria-label={text.delete}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
+
+                  {editingId === field.id && editDraft && (
+                    <div className="mt-5 rounded-[24px] border border-[var(--border-color)] bg-[var(--surface-soft)] p-4">
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <label className="grid gap-2 text-sm">
+                          <span className="text-[var(--text-secondary)]">{t.dashboard.fieldInfo.fieldName}</span>
+                          <input
+                            value={editDraft.name}
+                            onChange={(event) =>
+                              setEditDraft((current) =>
+                                current ? { ...current, name: event.target.value } : current
+                              )
+                            }
+                            className="dd-input"
+                          />
+                        </label>
+                        <label className="grid gap-2 text-sm">
+                          <span className="text-[var(--text-secondary)]">{text.crop}</span>
+                          <select
+                            value={editDraft.crop_type}
+                            onChange={(event) =>
+                              setEditDraft((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      crop_type: event.target.value as CropType | "",
+                                    }
+                                  : current
+                              )
+                            }
+                            className="dd-input"
+                          >
+                            {cropOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="grid gap-2 text-sm">
+                          <span className="text-[var(--text-secondary)]">{text.seasonYear}</span>
+                          <input
+                            value={editDraft.season_year}
+                            onChange={(event) =>
+                              setEditDraft((current) =>
+                                current ? { ...current, season_year: event.target.value } : current
+                              )
+                            }
+                            className="dd-input"
+                            inputMode="numeric"
+                          />
+                        </label>
+                        <label className="grid gap-2 text-sm">
+                          <span className="text-[var(--text-secondary)]">{text.plantingDate}</span>
+                          <input
+                            type="date"
+                            value={editDraft.planting_date}
+                            onChange={(event) =>
+                              setEditDraft((current) =>
+                                current
+                                  ? { ...current, planting_date: event.target.value }
+                                  : current
+                              )
+                            }
+                            className="dd-input"
+                          />
+                        </label>
+                        <label className="grid gap-2 text-sm md:col-span-2">
+                          <span className="text-[var(--text-secondary)]">{text.harvestDate}</span>
+                          <input
+                            type="date"
+                            value={editDraft.expected_harvest_date}
+                            onChange={(event) =>
+                              setEditDraft((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      expected_harvest_date: event.target.value,
+                                    }
+                                  : current
+                              )
+                            }
+                            className="dd-input"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => void saveField(field)}
+                          disabled={savingEditId === field.id || !editDraft.name.trim()}
+                          className="dd-button-primary text-sm font-semibold"
+                        >
+                          <Save className="h-4 w-4" />
+                          {text.save}
+                        </button>
+                        <button
+                          onClick={cancelEditing}
+                          disabled={savingEditId === field.id}
+                          className="dd-button-ghost text-sm font-semibold"
+                        >
+                          <X className="h-4 w-4" />
+                          {text.cancel}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="mt-6 grid gap-3">
                     <button
@@ -350,6 +693,43 @@ export function FieldLibrary() {
               );
             })}
           </section>
+        )}
+
+        {pendingDeleteField && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/50 px-4 py-6">
+            <div className="dd-card-strong w-full max-w-md rounded-[30px] p-6">
+              <h3 className="text-xl font-semibold">{text.deleteConfirmTitle}</h3>
+              <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">
+                {text.deleteConfirmBody}
+              </p>
+              <div className="mt-4 rounded-2xl bg-[var(--surface-soft)] px-4 py-3 text-sm">
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                  {text.deleteConfirmName}
+                </div>
+                <div className="mt-1 font-medium text-[var(--text-primary)]">
+                  {pendingDeleteField.name}
+                </div>
+              </div>
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                <button
+                  onClick={() => void deleteField(pendingDeleteField)}
+                  disabled={deletingId === pendingDeleteField.id}
+                  className="dd-button-danger flex-1 text-sm font-semibold"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {text.deleteConfirmAction}
+                </button>
+                <button
+                  onClick={() => setPendingDeleteField(null)}
+                  disabled={deletingId === pendingDeleteField.id}
+                  className="dd-button-ghost flex-1 text-sm font-semibold"
+                >
+                  <X className="h-4 w-4" />
+                  {text.cancel}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

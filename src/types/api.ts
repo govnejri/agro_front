@@ -1,5 +1,15 @@
 export type IndexName = "NDVI" | "EVI" | "NDWI" | "NDRE" | "SAVI";
 export type ThemeMode = "light" | "dark";
+export type CropType =
+  | "wheat"
+  | "barley"
+  | "corn"
+  | "sunflower"
+  | "canola"
+  | "cotton"
+  | "rice"
+  | "soybean"
+  | "other";
 export type AppView =
   | "setup"
   | "library"
@@ -40,12 +50,28 @@ export interface PersistedFieldRequest {
   name: string;
   geometry: number[][][];
   center: [number, number];
+  crop_type?: string | null;
+  season_year?: number | null;
+  planting_date?: string | null;
+  expected_harvest_date?: string | null;
 }
 
 export interface PersistedFieldUpdateRequest {
   name?: string;
   geometry?: number[][][];
   center?: [number, number];
+  crop_type?: string | null;
+  season_year?: number | null;
+  planting_date?: string | null;
+  expected_harvest_date?: string | null;
+}
+
+export interface FieldCropMetadata {
+  cropType?: CropType | "";
+  customCropName?: string;
+  variety?: string;
+  seasonYear?: number | null;
+  seasonLabel?: string;
 }
 
 export interface FieldPolygon {
@@ -53,9 +79,15 @@ export interface FieldPolygon {
   name: string;
   geometry: number[][][];
   center: [number, number];
+  crop_type?: string | null;
+  season_year?: number | null;
+  planting_date?: string | null;
+  expected_harvest_date?: string | null;
+  area_ha?: number | null;
   createdAt: string;
   updatedAt?: string;
   user_id?: string;
+  cropMetadata?: FieldCropMetadata | null;
 }
 
 export interface FieldListResponse {
@@ -108,6 +140,7 @@ export interface AIFieldAnalysisRequest {
   field_name: string;
   language: "ru" | "kk" | "en";
   date_window: string;
+  field_context?: Record<string, unknown> | null;
   ndvi_summary: Record<string, unknown>;
   zones: Record<string, unknown>[];
   weather_summary?: Record<string, unknown> | null;
@@ -117,7 +150,14 @@ export interface AIFieldAnalysisRequest {
 }
 
 export interface AIFieldAnalysisContent {
+  headline: string;
   executive_summary: string;
+  confidence: "high" | "medium" | "low";
+  confidence_reason: string;
+  what_happened: string[];
+  likely_causes: string[];
+  next_actions: string[];
+  watch_next: string[];
   priorities: string[];
   risks: string[];
   opportunities: string[];
@@ -140,6 +180,7 @@ export interface NDVIRequest {
 
 export interface NDVIResponse {
   tile_url: string;
+  metadata?: CalculationWindowMetadata | null;
 }
 
 export interface NDVIStatsRequest {
@@ -153,6 +194,21 @@ export interface NDVIStatsResponse {
   min: number | null;
   max: number | null;
   std: number | null;
+  metadata?: CalculationWindowMetadata | null;
+}
+
+export interface DateWindowMetadata {
+  start_date: string;
+  end_date: string;
+}
+
+export interface CalculationWindowMetadata {
+  requested_window: DateWindowMetadata;
+  effective_window?: DateWindowMetadata | null;
+  source_window?: DateWindowMetadata | null;
+  image_count?: number | null;
+  selection_strategy?: string | null;
+  cloudiness_threshold?: number | null;
 }
 
 export interface NDVITimeseriesRequest {
@@ -166,8 +222,23 @@ export interface NDVITimeseriesPoint extends NDVIStatsResponse {
   date: string;
 }
 
+export interface TimeseriesSamplingMetadata {
+  kind: "sampled_points";
+  daily_series: boolean;
+  requested_samples: number;
+  returned_points: number;
+  sampled_dates: string[];
+}
+
+export interface NDVITimeseriesMetadata {
+  requested_window: DateWindowMetadata;
+  effective_window?: DateWindowMetadata | null;
+  sampling: TimeseriesSamplingMetadata;
+}
+
 export interface NDVITimeseriesResponse {
   data: NDVITimeseriesPoint[];
+  metadata: NDVITimeseriesMetadata;
 }
 
 export interface MultiIndexRequest {
@@ -183,6 +254,7 @@ export interface MultiIndexStats extends NDVIStatsResponse {
 
 export interface MultiIndexResponse {
   indices: Record<IndexName, MultiIndexStats>;
+  metadata?: CalculationWindowMetadata | null;
 }
 
 export interface ZoneStat {
@@ -209,6 +281,7 @@ export interface ZonesResponse {
   total_area_m2: number;
   total_area_ha: number;
   zones: ZoneStat[];
+  metadata?: CalculationWindowMetadata | null;
 }
 
 export interface ComparisonRequest {
@@ -231,6 +304,10 @@ export interface ComparisonResponse {
   change_percent: number | null;
   classification: "improving" | "declining" | "stable";
   tile_url: string;
+  metadata?: {
+    baseline?: CalculationWindowMetadata | null;
+    comparison?: CalculationWindowMetadata | null;
+  } | null;
 }
 
 export interface WeatherForecastRequest {
@@ -255,10 +332,28 @@ export interface OpenMeteoDaily {
   windspeed_10m_max: (number | null)[];
 }
 
+export interface WeatherMetadataSegment {
+  source: string;
+  requested_window?: DateWindowMetadata | null;
+  effective_window?: DateWindowMetadata | null;
+}
+
+export interface WeatherMetadata {
+  source?: string;
+  timezone?: string | null;
+  timezone_abbreviation?: string | null;
+  utc_offset_seconds?: number | null;
+  requested_window?: DateWindowMetadata | null;
+  effective_window?: DateWindowMetadata | null;
+  segments?: WeatherMetadataSegment[] | null;
+  coverage_note?: string | null;
+}
+
 export interface WeatherResponse {
   data: {
     daily: OpenMeteoDaily;
   };
+  metadata?: WeatherMetadata | null;
 }
 
 export interface ApiError {

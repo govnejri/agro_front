@@ -22,15 +22,6 @@ export default defineConfig({
             return "motion";
           }
 
-          if (
-            id.includes("leaflet") ||
-            id.includes("react-leaflet") ||
-            id.includes("react-leaflet-draw") ||
-            id.includes("leaflet-draw")
-          ) {
-            return "maps";
-          }
-
           if (id.includes("lucide-react")) {
             return "icons";
           }

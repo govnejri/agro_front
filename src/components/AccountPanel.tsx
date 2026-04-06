@@ -186,7 +186,7 @@ export function AccountPanel() {
       <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-4 md:px-6 md:py-6">
         <section className="dd-hero rounded-[32px] p-6 md:p-8">
           <div className="max-w-3xl">
-            <div className="dd-pill bg-white/5 text-xs uppercase tracking-[0.24em]">
+            <div className="dd-pill text-xs uppercase tracking-[0.24em]">
               {text.welcome}
             </div>
             <h2 className="mt-5 text-3xl font-semibold tracking-tight md:text-5xl">

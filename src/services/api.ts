@@ -29,6 +29,11 @@ import {
   MultiIndexRequest,
   MultiIndexResponse,
 } from "../types/api";
+import { addDays, formatDate, getDaysDifference, parseDate } from "../utils/date";
+import {
+  filterWeatherResponseByDateWindow,
+  mergeWeatherResponses,
+} from "../types/weather";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
@@ -46,9 +51,10 @@ class ApiService {
       method?: "GET" | "POST" | "PATCH" | "DELETE";
       data?: unknown;
       authenticated?: boolean;
+      signal?: AbortSignal;
     } = {}
   ): Promise<T> {
-    const { method = "POST", data, authenticated = false } = options;
+    const { method = "POST", data, authenticated = false, signal } = options;
 
     try {
       const headers: Record<string, string> = {};
@@ -63,6 +69,7 @@ class ApiService {
         method,
         headers,
         body: data !== undefined ? JSON.stringify(data) : undefined,
+        signal,
       });
 
       this.updateRateLimitInfo(response);
@@ -195,8 +202,14 @@ class ApiService {
     });
   }
 
-  async getNDVITiles(request: NDVIRequest): Promise<NDVIResponse> {
-    return this.request<NDVIResponse>("/api/ndvi/tile_url", { data: request });
+  async getNDVITiles(
+    request: NDVIRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<NDVIResponse> {
+    return this.request<NDVIResponse>("/api/ndvi/tile_url", {
+      data: request,
+      signal: options?.signal,
+    });
   }
 
   async getNDVIStats(request: NDVIStatsRequest): Promise<NDVIStatsResponse> {
@@ -230,13 +243,71 @@ class ApiService {
   }
 
   async getWeatherForecast(
-    request: WeatherForecastRequest
+    request: WeatherForecastRequest,
+    options?: { signal?: AbortSignal }
   ): Promise<WeatherResponse> {
-    return this.request<WeatherResponse>("/api/weather/forecast", { data: request });
+    return this.request<WeatherResponse>("/api/weather/forecast", {
+      data: request,
+      signal: options?.signal,
+    });
   }
 
-  async getWeatherData(request: WeatherDataRequest): Promise<WeatherResponse> {
-    return this.request<WeatherResponse>("/api/weather/data", { data: request });
+  async getWeatherData(
+    request: WeatherDataRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<WeatherResponse> {
+    return this.request<WeatherResponse>("/api/weather/data", {
+      data: request,
+      signal: options?.signal,
+    });
+  }
+
+  async getWeatherRange(
+    request: WeatherDataRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<WeatherResponse> {
+    const { lat, lon, start_date, end_date } = request;
+    const today = formatDate(new Date());
+
+    if (this.compareDateStrings(end_date, today) < 0) {
+      return this.getWeatherData(request, options);
+    }
+
+    if (this.compareDateStrings(start_date, today) >= 0) {
+      const forecast = await this.getWeatherForecast({
+        lat,
+        lon,
+        forecast_days: this.getForecastDaysForDateWindow(today, end_date),
+      }, options);
+
+      return filterWeatherResponseByDateWindow(forecast, start_date, end_date);
+    }
+
+    const yesterday = formatDate(addDays(parseDate(today), -1));
+    const [recentWeather, forecast] = await Promise.all([
+      this.getWeatherData({
+        lat,
+        lon,
+        start_date,
+        end_date: yesterday,
+      }, options),
+      this.getWeatherForecast({
+        lat,
+        lon,
+        forecast_days: this.getForecastDaysForDateWindow(today, end_date),
+      }, options),
+    ]);
+
+    return mergeWeatherResponses(
+      [
+        filterWeatherResponseByDateWindow(recentWeather, start_date, yesterday),
+        filterWeatherResponseByDateWindow(forecast, today, end_date),
+      ],
+      {
+        start_date,
+        end_date,
+      }
+    );
   }
 
   getRateLimitInfo(): RateLimitInfo | null {
@@ -248,16 +319,19 @@ class ApiService {
   }
 
   shouldUseForecast(date: Date): boolean {
-    const today = new Date();
-    const diffTime = date.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays >= 0;
+    return this.compareDateStrings(formatDate(date), formatDate(new Date())) >= 0;
   }
 
   getForecastDays(targetDate: Date): number {
-    const today = new Date();
-    const diffTime = targetDate.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return this.getForecastDaysForDateWindow(formatDate(new Date()), formatDate(targetDate));
+  }
+
+  private compareDateStrings(left: string, right: string) {
+    return left.localeCompare(right);
+  }
+
+  private getForecastDaysForDateWindow(startDate: string, endDate: string) {
+    const diffDays = getDaysDifference(parseDate(startDate), parseDate(endDate));
     return Math.min(Math.max(diffDays + 1, 1), 16);
   }
 }

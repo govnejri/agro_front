@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, FeatureGroup } from "react-leaflet";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { MapContainer, TileLayer, FeatureGroup, useMap } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
 import {
   ArrowLeft,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useApp } from "../context/useApp";
 import { apiService } from "../services/api";
-import { FieldPolygon } from "../types/api";
+import { CropType, FieldPolygon } from "../types/api";
 import { calculatePolygonCenter, isValidPolygon } from "../utils/geo";
 import "leaflet/dist/leaflet.css";
 import "leaflet-draw/dist/leaflet.draw.css";
@@ -53,15 +53,64 @@ const DefaultIcon = L.divIcon({
 
 L.Marker.prototype.options.icon = DefaultIcon;
 
+function MapSizeSync() {
+  const map = useMap();
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      map.invalidateSize();
+    });
+
+    return () => window.cancelAnimationFrame(rafId);
+  }, [map]);
+
+  return null;
+}
+
 export function FieldSetup() {
   const { state, dispatch, t } = useApp();
   const text = localCopy[state.language];
   const [drawnPolygon, setDrawnPolygon] = useState<L.Polygon | null>(null);
   const [fieldName, setFieldName] = useState(state.currentField?.name ?? "");
+  const [cropType, setCropType] = useState<CropType | "">(
+    (state.currentField?.crop_type as CropType | undefined) ?? ""
+  );
+  const [seasonYear, setSeasonYear] = useState(
+    state.currentField?.season_year?.toString() ?? new Date().getFullYear().toString()
+  );
+  const [plantingDate, setPlantingDate] = useState(state.currentField?.planting_date ?? "");
+  const [expectedHarvestDate, setExpectedHarvestDate] = useState(
+    state.currentField?.expected_harvest_date ?? ""
+  );
   const [isSaving, setIsSaving] = useState(false);
   const featureGroupRef = useRef<L.FeatureGroup | null>(null);
 
   const recentFields = useMemo(() => state.savedFields.slice(0, 4), [state.savedFields]);
+  const cropOptions = useMemo(
+    () => [
+      { value: "", label: t.dashboard.fieldInfo.notSpecified },
+      { value: "wheat", label: t.fieldSetup.metadata.cropOptions.wheat },
+      { value: "barley", label: t.fieldSetup.metadata.cropOptions.barley },
+      { value: "corn", label: t.fieldSetup.metadata.cropOptions.corn },
+      { value: "sunflower", label: t.fieldSetup.metadata.cropOptions.sunflower },
+      { value: "canola", label: t.fieldSetup.metadata.cropOptions.canola },
+      { value: "cotton", label: t.fieldSetup.metadata.cropOptions.cotton },
+      { value: "rice", label: t.fieldSetup.metadata.cropOptions.rice },
+      { value: "soybean", label: t.fieldSetup.metadata.cropOptions.soybean },
+      { value: "other", label: t.fieldSetup.metadata.cropOptions.other },
+    ],
+    [t.dashboard.fieldInfo.notSpecified, t.fieldSetup.metadata.cropOptions]
+  );
+
+  useEffect(() => {
+    setFieldName(state.currentField?.name ?? "");
+    setCropType((state.currentField?.crop_type as CropType | undefined) ?? "");
+    setSeasonYear(
+      state.currentField?.season_year?.toString() ?? new Date().getFullYear().toString()
+    );
+    setPlantingDate(state.currentField?.planting_date ?? "");
+    setExpectedHarvestDate(state.currentField?.expected_harvest_date ?? "");
+  }, [state.currentField]);
 
   const handlePolygonCreated = (e: { layer: L.Polygon }) => {
     const { layer } = e;
@@ -94,11 +143,25 @@ export function FieldSetup() {
       return null;
     }
 
+    const normalizedSeasonYear = Number.parseInt(seasonYear, 10);
+
     return {
       id: Date.now().toString(),
       name: fieldName.trim(),
       geometry,
       center: calculatePolygonCenter(geometry),
+      crop_type: cropType || null,
+      season_year: Number.isNaN(normalizedSeasonYear) ? null : normalizedSeasonYear,
+      planting_date: plantingDate || null,
+      expected_harvest_date: expectedHarvestDate || null,
+      cropMetadata: {
+        cropType,
+        seasonYear: Number.isNaN(normalizedSeasonYear) ? null : normalizedSeasonYear,
+        seasonLabel:
+          plantingDate && expectedHarvestDate
+            ? `${plantingDate} -> ${expectedHarvestDate}`
+            : undefined,
+      },
       createdAt: new Date().toISOString(),
     };
   };
@@ -119,10 +182,20 @@ export function FieldSetup() {
               name: nextField.name,
               geometry: nextField.geometry,
               center: nextField.center,
+              crop_type: nextField.crop_type,
+              season_year: nextField.season_year,
+              planting_date: nextField.planting_date,
+              expected_harvest_date: nextField.expected_harvest_date,
             })
           : nextField;
 
-      dispatch({ type: "ADD_FIELD", payload: savedField });
+      dispatch({
+        type: "ADD_FIELD",
+        payload: {
+          ...savedField,
+          cropMetadata: nextField.cropMetadata,
+        },
+      });
       dispatch({ type: "SET_VIEW", payload: "library" });
     } catch (unknownError) {
       const message =
@@ -197,7 +270,7 @@ export function FieldSetup() {
         <section className="dd-hero rounded-[32px] p-6 md:p-8">
           <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
             <div>
-              <div className="dd-pill bg-white/5 text-xs uppercase tracking-[0.24em]">
+              <div className="dd-pill text-xs uppercase tracking-[0.24em]">
                 Field Composer
               </div>
               <h2 className="mt-5 text-3xl font-semibold tracking-tight md:text-5xl">
@@ -243,6 +316,72 @@ export function FieldSetup() {
                   className="dd-input"
                 />
               </label>
+
+              <div className="mt-5 rounded-[24px] border border-[var(--border-color)] bg-[var(--surface-muted)] p-4">
+                <div className="text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                  {t.fieldSetup.cropMetadataTitle}
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-2 text-sm">
+                    <span className="text-[var(--text-secondary)]">
+                      {t.fieldSetup.metadata.cropType}
+                    </span>
+                    <select
+                      value={cropType}
+                      onChange={(event) => setCropType(event.target.value as CropType | "")}
+                      className="dd-select"
+                    >
+                      {cropOptions.map((option) => (
+                        <option key={option.value || "empty"} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="grid gap-2 text-sm">
+                    <span className="text-[var(--text-secondary)]">
+                      {t.fieldSetup.metadata.seasonYear}
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="2020"
+                      max="2100"
+                      value={seasonYear}
+                      onChange={(event) => setSeasonYear(event.target.value)}
+                      className="dd-input"
+                    />
+                  </label>
+
+                  <label className="grid gap-2 text-sm">
+                    <span className="text-[var(--text-secondary)]">
+                      {t.fieldSetup.metadata.plantingDate}
+                    </span>
+                    <input
+                      type="date"
+                      value={plantingDate}
+                      onChange={(event) => setPlantingDate(event.target.value)}
+                      className="dd-input"
+                    />
+                  </label>
+
+                  <label className="grid gap-2 text-sm sm:col-span-2">
+                    <span className="text-[var(--text-secondary)]">
+                      {t.fieldSetup.metadata.harvestDate}
+                    </span>
+                    <input
+                      type="date"
+                      value={expectedHarvestDate}
+                      onChange={(event) => setExpectedHarvestDate(event.target.value)}
+                      className="dd-input"
+                    />
+                  </label>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">
+                  {t.fieldSetup.metadata.helper}
+                </p>
+              </div>
 
               <div className="mt-4 grid gap-3">
                 <label className="dd-button-secondary cursor-pointer text-sm font-semibold">
@@ -323,8 +462,13 @@ export function FieldSetup() {
           </div>
 
           <div className="dd-card-strong overflow-hidden rounded-[32px] p-3 md:p-4">
-            <div className="h-[65vh] min-h-[420px] overflow-hidden rounded-[26px]">
-              <MapContainer center={[53.21, 63.62]} zoom={10} className="h-full w-full">
+            <div className="h-[65vh] min-h-[420px] overflow-hidden rounded-[26px] bg-[var(--app-bg-accent)]">
+              <MapContainer
+                center={[53.21, 63.62]}
+                zoom={10}
+                className="h-full min-h-[420px] w-full"
+              >
+                <MapSizeSync />
                 <TileLayer
                   url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
                   attribution="Esri, DigitalGlobe, GeoEye, Earthstar Geographics, CNES/Airbus DS, USDA, USGS, AeroGRID, IGN, and the GIS User Community"

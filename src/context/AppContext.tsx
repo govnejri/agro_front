@@ -1,16 +1,78 @@
-import React, { useEffect, useReducer } from "react";
+import React, { useEffect, useReducer, useState } from "react";
 import { translations } from "../i18n/translations";
 import { apiService } from "../services/api";
-import { FieldPolygon } from "../types/api";
+import { FieldCropMetadata, FieldPolygon } from "../types/api";
 import { AppAction, AppContext, AppState, initialState } from "./app-context";
 
 const FIELD_STORAGE_KEY = "deepdala-fields";
+const FIELD_METADATA_STORAGE_KEY = "deepdala-field-metadata";
 const THEME_STORAGE_KEY = "deepdala-theme";
 const LANGUAGE_STORAGE_KEY = "deepdala-language";
 const AUTH_STORAGE_KEY = "deepdala-auth-token";
 
+interface StoredFieldMetadataIndex {
+  byId: Record<string, FieldCropMetadata>;
+  bySignature: Record<string, FieldCropMetadata>;
+}
+
 function getLocalDraftFields(fields: FieldPolygon[]): FieldPolygon[] {
   return fields.filter((field) => !field.user_id);
+}
+
+function hasFieldMetadata(
+  metadata: FieldCropMetadata | null | undefined
+): metadata is FieldCropMetadata {
+  if (!metadata) {
+    return false;
+  }
+
+  return Boolean(
+    metadata.cropType ||
+      metadata.customCropName?.trim() ||
+      metadata.variety?.trim() ||
+      metadata.seasonYear ||
+      metadata.seasonLabel?.trim()
+  );
+}
+
+function buildMetadataFromField(field: FieldPolygon): FieldCropMetadata | null {
+  const cropType =
+    field.crop_type && ["wheat", "barley", "corn", "sunflower", "canola", "cotton", "rice", "soybean", "other"].includes(field.crop_type)
+      ? (field.crop_type as FieldCropMetadata["cropType"])
+      : field.crop_type
+      ? "other"
+      : "";
+  const customCropName =
+    field.crop_type && cropType === "other" ? field.crop_type : undefined;
+  const seasonLabel =
+    field.planting_date && field.expected_harvest_date
+      ? `${field.planting_date} -> ${field.expected_harvest_date}`
+      : undefined;
+  const metadata: FieldCropMetadata = {
+    cropType,
+    customCropName,
+    seasonYear: field.season_year ?? null,
+    seasonLabel,
+  };
+  return hasFieldMetadata(metadata) ? metadata : null;
+}
+
+function readStoredFieldMetadata(): StoredFieldMetadataIndex {
+  const raw = localStorage.getItem(FIELD_METADATA_STORAGE_KEY);
+  if (!raw) {
+    return { byId: {}, bySignature: {} };
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredFieldMetadataIndex>;
+    return {
+      byId: parsed.byId ?? {},
+      bySignature: parsed.bySignature ?? {},
+    };
+  } catch (error) {
+    console.error("Failed to load field metadata:", error);
+    return { byId: {}, bySignature: {} };
+  }
 }
 
 function readStoredFields(): FieldPolygon[] {
@@ -20,7 +82,8 @@ function readStoredFields(): FieldPolygon[] {
   }
 
   try {
-    return getLocalDraftFields(JSON.parse(savedFieldsData) as FieldPolygon[]);
+    const fields = getLocalDraftFields(JSON.parse(savedFieldsData) as FieldPolygon[]);
+    return mergeFieldMetadata(fields);
   } catch (error) {
     console.error("Failed to load saved fields:", error);
     return [];
@@ -31,6 +94,24 @@ function fieldSignature(field: FieldPolygon) {
   return JSON.stringify({
     name: field.name.trim().toLowerCase(),
     geometry: field.geometry,
+  });
+}
+
+function mergeFieldMetadata(fields: FieldPolygon[]): FieldPolygon[] {
+  const storedMetadata = readStoredFieldMetadata();
+  return fields.map((field) => {
+    const storedOrRemoteMetadata =
+      storedMetadata.byId[field.id] ?? storedMetadata.bySignature[fieldSignature(field)];
+    const metadata = storedOrRemoteMetadata ?? buildMetadataFromField(field);
+
+    if (!hasFieldMetadata(metadata)) {
+      return field;
+    }
+
+    return {
+      ...field,
+      cropMetadata: metadata,
+    };
   });
 }
 
@@ -118,6 +199,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
+  const [isStorageHydrated, setIsStorageHydrated] = useState(false);
 
   useEffect(() => {
     const savedLanguage = localStorage.getItem(LANGUAGE_STORAGE_KEY) as
@@ -143,6 +225,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     dispatch({ type: "LOAD_SAVED_FIELDS", payload: readStoredFields() });
+    setIsStorageHydrated(true);
   }, []);
 
   useEffect(() => {
@@ -155,7 +238,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const [user, fields] = await Promise.all([apiService.me(), apiService.getFields()]);
         const localFields = readStoredFields();
-        const remoteItems = fields.items;
+        const remoteItems = mergeFieldMetadata(fields.items);
         const remoteSignatures = new Set(remoteItems.map(fieldSignature));
         const localDrafts = localFields.filter(
           (field) => !field.user_id && !remoteSignatures.has(fieldSignature(field))
@@ -168,13 +251,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 name: field.name,
                 geometry: field.geometry,
                 center: field.center,
+                crop_type: field.crop_type,
+                season_year: field.season_year,
+                planting_date: field.planting_date,
+                expected_harvest_date: field.expected_harvest_date,
               })
             )
           );
         }
 
         const finalFields =
-          localDrafts.length > 0 ? (await apiService.getFields()).items : remoteItems;
+          localDrafts.length > 0 ? mergeFieldMetadata((await apiService.getFields()).items) : remoteItems;
 
         dispatch({
           type: "SET_AUTH",
@@ -201,13 +288,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [state.theme]);
 
   useEffect(() => {
+    if (!isStorageHydrated) {
+      return;
+    }
     const localDrafts = getLocalDraftFields(state.savedFields);
     if (localDrafts.length > 0) {
       localStorage.setItem(FIELD_STORAGE_KEY, JSON.stringify(localDrafts));
     } else {
       localStorage.removeItem(FIELD_STORAGE_KEY);
     }
-  }, [state.savedFields]);
+  }, [isStorageHydrated, state.savedFields]);
+
+  useEffect(() => {
+    if (!isStorageHydrated) {
+      return;
+    }
+    const metadataIndex = state.savedFields.reduce<StoredFieldMetadataIndex>(
+      (accumulator, field) => {
+        if (!hasFieldMetadata(field.cropMetadata)) {
+          return accumulator;
+        }
+
+        accumulator.byId[field.id] = field.cropMetadata;
+        accumulator.bySignature[fieldSignature(field)] = field.cropMetadata;
+        return accumulator;
+      },
+      { byId: {}, bySignature: {} }
+    );
+
+    if (
+      Object.keys(metadataIndex.byId).length === 0 &&
+      Object.keys(metadataIndex.bySignature).length === 0
+    ) {
+      localStorage.removeItem(FIELD_METADATA_STORAGE_KEY);
+      return;
+    }
+
+    localStorage.setItem(FIELD_METADATA_STORAGE_KEY, JSON.stringify(metadataIndex));
+  }, [isStorageHydrated, state.savedFields]);
 
   useEffect(() => {
     if (state.authToken) {

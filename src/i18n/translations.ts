@@ -14,10 +14,29 @@ export interface Translation {
     title: string;
     subtitle: string;
     fieldNamePlaceholder: string;
+    cropMetadataTitle: string;
     uploadGeoJSON: string;
     clear: string;
     saveField: string;
     skipForNow: string;
+    metadata: {
+      cropType: string;
+      seasonYear: string;
+      plantingDate: string;
+      harvestDate: string;
+      helper: string;
+      cropOptions: {
+        wheat: string;
+        barley: string;
+        corn: string;
+        sunflower: string;
+        canola: string;
+        cotton: string;
+        rice: string;
+        soybean: string;
+        other: string;
+      };
+    };
     instructions: {
       draw: string;
       upload: string;
@@ -84,6 +103,22 @@ export interface Translation {
     startDate: string;
     endDate: string;
     daysSelected: string;
+    windowing: {
+      title: string;
+      requestedWindow: string;
+      observedWindow: string;
+      observationFootprint: string;
+      seriesResolution: string;
+      sampledSeries: string;
+      sampledSeriesHint: string;
+      dailySeries: string;
+      dailySeriesHint: string;
+      returnedPoints: string;
+      comparisonTitle: string;
+      requestedBaseline: string;
+      requestedCurrent: string;
+      serviceWindowHint: string;
+    };
     quickPresets: {
       sevenDays: string;
       thirtyDays: string;
@@ -144,8 +179,20 @@ export interface Translation {
       fieldName: string;
       centerCoordinates: string;
       created: string;
+      area: string;
       polygonPoints: string;
       vertices: string;
+      crop: string;
+      variety: string;
+      season: string;
+      notSpecified: string;
+    };
+    operationsContext: {
+      cropPlan: string;
+      benchmarkComparable: string;
+      benchmarkRaw: string;
+      benchmarkFiltered: string;
+      benchmarkMixed: string;
     };
     health: {
       excellent: string;
@@ -233,10 +280,30 @@ export const translations: Record<string, Translation> = {
       title: "Определите границы вашего поля",
       subtitle: "Нарисуйте или загрузите границы поля для начала мониторинга NDVI и погодных данных.",
       fieldNamePlaceholder: "Введите название поля...",
+      cropMetadataTitle: "Культура и сезон",
       uploadGeoJSON: "Загрузить GeoJSON",
       clear: "Очистить",
       saveField: "Сохранить поле",
       skipForNow: "Пропустить",
+      metadata: {
+        cropType: "Культура",
+        seasonYear: "Сезонный год",
+        plantingDate: "Дата посева",
+        harvestDate: "Плановая уборка",
+        helper:
+          "Эти поля теперь сохраняются в аккаунте и помогают честнее строить crop-aware календарь, сравнение и AI-анализ.",
+        cropOptions: {
+          wheat: "Пшеница",
+          barley: "Ячмень",
+          corn: "Кукуруза",
+          sunflower: "Подсолнечник",
+          canola: "Рапс",
+          cotton: "Хлопок",
+          rice: "Рис",
+          soybean: "Соя",
+          other: "Другое",
+        },
+      },
       instructions: {
         draw: "Кликните для начала рисования границ поля",
         upload: "Или загрузите файл GeoJSON",
@@ -299,6 +366,24 @@ export const translations: Record<string, Translation> = {
       startDate: "Начальная дата",
       endDate: "Конечная дата",
       daysSelected: "дней выбрано",
+      windowing: {
+        title: "Окно анализа",
+        requestedWindow: "Запрошенный диапазон",
+        observedWindow: "Диапазон возвращённых наблюдений",
+        observationFootprint: "Покрытие наблюдений",
+        seriesResolution: "Разрешение временного ряда",
+        sampledSeries: "Выборка по точкам",
+        sampledSeriesHint:
+          "График не является дневным рядом: backend вернул ограниченное число точек внутри диапазона.",
+        dailySeries: "Дневной ряд",
+        dailySeriesHint: "Точки соответствуют ежедневным значениям в выбранном диапазоне.",
+        returnedPoints: "Возвращено точек",
+        comparisonTitle: "Сравнение окон",
+        requestedBaseline: "Запрошенное базовое окно",
+        requestedCurrent: "Запрошенное текущее окно",
+        serviceWindowHint:
+          "Сравнение подписано по запрошенным окнам. Спутниковый сервис может внутренне расширять поиск снимков при плохом покрытии.",
+      },
       quickPresets: {
         sevenDays: "7 дней",
         thirtyDays: "30 дней",
@@ -359,8 +444,22 @@ export const translations: Record<string, Translation> = {
         fieldName: "Название поля",
         centerCoordinates: "Центральные координаты",
         created: "Создано",
+        area: "Площадь",
         polygonPoints: "Точки полигона",
         vertices: "вершин",
+        crop: "Культура",
+        variety: "Сорт / гибрид",
+        season: "Сезон",
+        notSpecified: "Не указано",
+      },
+      operationsContext: {
+        cropPlan: "План сезона по культуре",
+        benchmarkComparable: "Показываем только сопоставимые поля по культуре и сезону.",
+        benchmarkRaw:
+          "Сравнение ниже является сырым NDVI-срезом и может вводить в заблуждение, если культуры или сезоны отличаются.",
+        benchmarkFiltered: "Неподходящие поля скрыты из рейтинга, чтобы сравнение было честнее.",
+        benchmarkMixed:
+          "Среди сохранённых полей есть смешение культур или сезонов. Сопоставимость NDVI между ними ограничена.",
       },
       health: {
         excellent: "Отличное",
@@ -444,10 +543,30 @@ export const translations: Record<string, Translation> = {
       title: "Далаңыздың шекарасын анықтаңыз",
       subtitle: "NDVI және ауа-райы деректерін бақылауды бастау үшін дала шекарасын сызыңыз немесе жүктеңіз.",
       fieldNamePlaceholder: "Дала атауын енгізіңіз...",
+      cropMetadataTitle: "Дақыл және маусым",
       uploadGeoJSON: "GeoJSON жүктеу",
       clear: "Тазалау",
       saveField: "Даланы сақтау",
       skipForNow: "Қазір өткізіп жіберу",
+      metadata: {
+        cropType: "Дақыл",
+        seasonYear: "Маусым жылы",
+        plantingDate: "Егу күні",
+        harvestDate: "Жоспарлы жинау",
+        helper:
+          "Бұл деректер енді аккаунтта сақталады және crop-aware күнтізбе, салыстыру мен AI талдауды дұрысырақ етеді.",
+        cropOptions: {
+          wheat: "Бидай",
+          barley: "Арпа",
+          corn: "Жүгері",
+          sunflower: "Күнбағыс",
+          canola: "Рапс",
+          cotton: "Мақта",
+          rice: "Күріш",
+          soybean: "Соя",
+          other: "Басқа",
+        },
+      },
       instructions: {
         draw: "Дала шекарасын сызуды бастау үшін басыңыз",
         upload: "Немесе GeoJSON файлын жүктеңіз",
@@ -510,6 +629,24 @@ export const translations: Record<string, Translation> = {
       startDate: "Басталу күні",
       endDate: "Аяқталу күні",
       daysSelected: "күн таңдалды",
+      windowing: {
+        title: "Талдау терезесі",
+        requestedWindow: "Сұралған ауқым",
+        observedWindow: "Қайтарылған бақылаулар ауқымы",
+        observationFootprint: "Бақылау қамтуы",
+        seriesResolution: "Уақыт қатарының ажыратымдылығы",
+        sampledSeries: "Іріктелген нүктелер қатары",
+        sampledSeriesHint:
+          "График күн сайынғы қатар емес: backend диапазон ішінен шектеулі нүктелерді қайтарды.",
+        dailySeries: "Күндік қатар",
+        dailySeriesHint: "Нүктелер таңдалған диапазондағы күндік мәндерге сәйкес келеді.",
+        returnedPoints: "Қайтарылған нүктелер",
+        comparisonTitle: "Терезелерді салыстыру",
+        requestedBaseline: "Сұралған базалық терезе",
+        requestedCurrent: "Сұралған ағымдағы терезе",
+        serviceWindowHint:
+          "Салыстыру сұралған терезелер бойынша аталды. Спутниктік сервис қамту нашар болғанда суреттерді ішкі түрде кеңірек іздеуі мүмкін.",
+      },
       quickPresets: {
         sevenDays: "7 күн",
         thirtyDays: "30 күн",
@@ -570,8 +707,24 @@ export const translations: Record<string, Translation> = {
         fieldName: "Дала атауы",
         centerCoordinates: "Орталық координаттар",
         created: "Жасалды",
+        area: "Аумағы",
         polygonPoints: "Көпбұрыш нүктелері",
         vertices: "төбе",
+        crop: "Дақыл",
+        variety: "Сорт / гибрид",
+        season: "Маусым",
+        notSpecified: "Көрсетілмеген",
+      },
+      operationsContext: {
+        cropPlan: "Дақылға негізделген маусым жоспары",
+        benchmarkComparable:
+          "Тек дақыл мен маусымы сәйкес келетін алқаптар ғана көрсетіліп тұр.",
+        benchmarkRaw:
+          "Төмендегі салыстыру шикі NDVI кесіндісі ғана; дақыл не маусым басқа болса, қорытынды жаңылыстыруы мүмкін.",
+        benchmarkFiltered:
+          "Салыстыру әділірек болуы үшін сәйкес келмейтін алқаптар рейтингтен жасырылды.",
+        benchmarkMixed:
+          "Сақталған алқаптар арасында әртүрлі дақылдар немесе маусымдар бар. NDVI-ді тура салыстыру шектеулі.",
       },
       health: {
         excellent: "Өте жақсы",
@@ -655,10 +808,30 @@ export const translations: Record<string, Translation> = {
       title: "Define Your Field",
       subtitle: "Draw or upload your field boundaries to start monitoring NDVI and weather data.",
       fieldNamePlaceholder: "Enter field name...",
+      cropMetadataTitle: "Crop and season",
       uploadGeoJSON: "Upload GeoJSON",
       clear: "Clear",
       saveField: "Save Field",
       skipForNow: "Skip for Now",
+      metadata: {
+        cropType: "Crop",
+        seasonYear: "Season year",
+        plantingDate: "Planting date",
+        harvestDate: "Expected harvest",
+        helper:
+          "This metadata now persists with the field and keeps the season calendar, benchmarks, and AI analysis more honest.",
+        cropOptions: {
+          wheat: "Wheat",
+          barley: "Barley",
+          corn: "Corn",
+          sunflower: "Sunflower",
+          canola: "Canola",
+          cotton: "Cotton",
+          rice: "Rice",
+          soybean: "Soybean",
+          other: "Other",
+        },
+      },
       instructions: {
         draw: "Click to start drawing your field boundary",
         upload: "Or upload a GeoJSON file",
@@ -721,6 +894,24 @@ export const translations: Record<string, Translation> = {
       startDate: "Start Date",
       endDate: "End Date",
       daysSelected: "days selected",
+      windowing: {
+        title: "Analysis window",
+        requestedWindow: "Requested window",
+        observedWindow: "Returned observation span",
+        observationFootprint: "Observation footprint",
+        seriesResolution: "Timeseries resolution",
+        sampledSeries: "Sampled series",
+        sampledSeriesHint:
+          "This chart is not a full daily series: the backend returned a limited set of points within the requested window.",
+        dailySeries: "Daily series",
+        dailySeriesHint: "Points represent daily values across the selected window.",
+        returnedPoints: "Returned points",
+        comparisonTitle: "Window comparison",
+        requestedBaseline: "Requested baseline window",
+        requestedCurrent: "Requested current window",
+        serviceWindowHint:
+          "Comparison labels use the requested windows. The satellite service may widen imagery search internally when coverage is sparse.",
+      },
       quickPresets: {
         sevenDays: "7 Days",
         thirtyDays: "30 Days",
@@ -781,8 +972,22 @@ export const translations: Record<string, Translation> = {
         fieldName: "Field Name",
         centerCoordinates: "Center Coordinates",
         created: "Created",
+        area: "Area",
         polygonPoints: "Polygon Points",
         vertices: "vertices",
+        crop: "Crop",
+        variety: "Variety / hybrid",
+        season: "Season",
+        notSpecified: "Not specified",
+      },
+      operationsContext: {
+        cropPlan: "Crop-aware season plan",
+        benchmarkComparable: "Showing only fields that match the current crop and season.",
+        benchmarkRaw:
+          "The benchmark below is a raw NDVI snapshot and can mislead when crops or seasons do not match.",
+        benchmarkFiltered: "Non-comparable fields were hidden to keep the ranking honest.",
+        benchmarkMixed:
+          "Saved fields include mixed crops or seasons, so direct NDVI ranking between them is limited.",
       },
       health: {
         excellent: "Excellent",
